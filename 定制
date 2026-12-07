@@ -1,6 +1,6 @@
 local current_hwid = gethwid()
 
-if current_hwid ~= "03f6eaa0b05fd3ffdc96c8226f0b286d2680e375e46e458dbc10e97f9fc83033" then
+if current_hwid ~= "5556e0423bcee6a02f72050fd272e8d696958c288dc78b6f1c2b868ad894acd9" then
     game.Players.LocalPlayer:Kick("Access Denied")
     return
 end
