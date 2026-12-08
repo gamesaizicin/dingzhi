@@ -1,0 +1,2788 @@
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
+local pl = game:GetService("Players")
+local rs = game:GetService("ReplicatedStorage")
+local rn = game:GetService("RunService")
+local ui = game:GetService("UserInputService")
+local lp = pl.LocalPlayer
+
+local sn = "咒术击败战"
+local sv = "idk"
+
+local lb = loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/-ui/refs/heads/main/2"))()
+
+lb:SetDefaultTheme("Rose")
+
+local wd = lb:CreateWindow({
+	Name = sn,
+	LoadingSubtitle = sv,
+	ToggleUIKeybind = "RightControl",
+	ConfigurationSaving = {
+		Enabled = true,
+		FolderName = "qqqqqq",
+		FileName = "咒术击败战",
+	},
+	ToggleButton = { Platform = "Mobile" },
+	Home = {
+		Title = "Welcome to " .. sn .. "!",
+		Tier = sv,
+		Discord = "https://discord.gg/example",
+		Website = "https://example.com",
+		Stats = { "Players", "Session", "FPS", "Ping" },
+	},
+})
+
+local mt = wd:CreateTab({ Name = "Main", Icon = "house" })
+local st = wd:CreateTab({ Name = "Settings", Icon = "settings" })
+
+local e = {
+	f = false,
+	g = false,
+	h = true,
+	i = 15,
+	j = 60,
+	k = 10,
+	l = false,
+	m = 0,
+	n = 0,
+	o = {},
+}
+
+do
+	local q = rs:WaitForChild("ByteNetReliable")
+	local r = 0.5
+	local s = {
+		["BaseFists"] = { d = 9, a = {116444613077022, 126711461830136, 127798337467999, 74491511415355}, b = {17878247626, 17878255159}, c = {116328081669240} },
+		["BrokenCloud"] = { d = 9, a = {116774277311563, 88264705216743, 109142480276415, 123964332904189}, b = {17878247626, 17878255159}, c = {95603668299531} },
+		["BrokenMiwaKatana"] = { d = 10.5, a = {101632213955008, 106510032441742, 81034751459771, 98348765821677}, b = {}, c = {128724899821312} },
+		["CapriFists"] = { d = 9, a = {131990335997531, 101834173828397, 99401063555315, 133309002447854}, b = {}, c = {121321827706249} },
+		["DaburaFists"] = { d = 9, a = {89916611426530, 91136805361966, 94341613166512, 75771266539227}, b = {17878247626, 17878255159}, c = {114185844083945} },
+		["DarkBlade"] = { d = 10, a = {131960191362671, 95717268751263, 130553746127138, 133693661580773}, b = {}, c = {104738547419869} },
+		["EsoFists"] = { d = 9, a = {94601900465983, 124371414989748, 88359970235337, 95956243504717}, b = {}, c = {107173896146967} },
+		["FesteringLife"] = { d = 10.5, a = {131960191362671, 95717268751263, 130553746127138, 133693661580773}, b = {}, c = {123887661817870} },
+		["FingerBearerClaws"] = { d = 10.5, a = {120634506385868, 131948772773800, 120226424984152, 126897900422955}, b = {17878247626, 17878255159}, c = {116328081669240} },
+		["GojoFists"] = { d = 9, a = {133740757318654, 82839004745951, 75065983883845, 103571534182510}, b = {}, c = {115500020907464} },
+		["HigurumaExecutioner"] = { d = 10.5, a = {126393214721287, 135986117489090, 77744017916625, 102878134640568}, b = {}, c = {74533775438254} },
+		["HigurumaGavel"] = { d = 10.5, a = {81063259718133, 123361963715959, 101468875410479, 110198276310724}, b = {}, c = {123887661817870} },
+		["HigurumaGavelStaff"] = { d = 13.5, a = {81063259718133, 123361963715959, 101468875410479, 110198276310724}, b = {}, c = {123887661817870} },
+		["JogoFireFists"] = { d = 16, a = {87716953523933, 132692238167159, 100443546998626, 116666195743957}, b = {}, c = {123757521241350} },
+		["JogoFists"] = { d = 9, a = {87716953523933, 132692238167159, 100443546998626, 116666195743957}, b = {}, c = {123757521241350} },
+		["KechizuFists"] = { d = 8, a = {131246607504343, 117101004163575, 89406767487818, 115736953267204}, b = {17878247626, 17878255159}, c = {116328081669240} },
+		["KenjakuFists"] = { d = 9, a = {87418395413709, 117350993233237, 90455072678866, 120903692165393}, b = {17878247626, 17878255159}, c = {116328081669240} },
+		["MahoragaWeapon"] = { d = 16, a = {83335005720947, 94647857232653, 92802389332521, 111960636785389}, b = {}, c = {98408733316529} },
+		["MaleniasBlade"] = { d = 13.5, a = {131039772894551, 104026216736609, 87029181427852, 120732703339332}, b = {}, c = {104738547419869} },
+		["MegumiDomainFists"] = { d = 9, a = {127355198893913, 102260635178249, 94601411759124, 103342848699275}, b = {}, c = {81153341255879} },
+		["MegumiFists"] = { d = 9, a = {127355198893913, 102260635178249, 94601411759124, 103342848699275}, b = {}, c = {81153341255879} },
+		["MiwaKatana"] = { d = 10.5, a = {101632213955008, 106510032441742, 81034751459771, 98348765821677}, b = {}, c = {128724899821312} },
+		["NobaraHammer"] = { d = 9, a = {138476539756259, 125375226193816, 124068324244598, 122161841283320}, b = {}, c = {128361492837682} },
+		["PlayfulCloud"] = { d = 10.5, a = {119912314888491, 77112490965103, 135018970028594, 119707537379790}, b = {}, c = {117718058075206} },
+		["RezeFists"] = { d = 9, a = {131990335997531, 101834173828397, 99401063555315, 133309002447854}, b = {}, c = {121321827706249} },
+		["SeniorGojoFists"] = { d = 9, a = {86046719142360, 71827512418673, 131699681689488, 82259576368538}, b = {}, c = {116328081669240} },
+		["SoulSplitKatana"] = { d = 10.5, a = {92533862500797, 113463850635508, 94867362805097, 77483645133954}, b = {}, c = {123887661817870} },
+		["SukunaFists"] = { d = 9, a = {102642215807927, 75819914448885, 99927220140747, 96989419849310}, b = {}, c = {137201085727567} },
+		["TakabaFan"] = { d = 9, a = {101200801968035, 99455022541628, 101136050004421, 136196173949057}, b = {}, c = {98552334193443} },
+		["TakabaFists"] = { d = 9, a = {113609890319972, 139240695431933, 119500508811819, 98629243799004}, b = {}, c = {98552334193443} },
+		["ThukunaFists"] = { d = 9, a = {94207694178107, 85319778897871, 123526662805479, 107371928127087}, b = {}, c = {116328081669240} },
+		["TojiFists"] = { d = 9, a = {84103704884231, 129873795280362, 97915191253033, 96379865958093}, b = {17878247626, 17878255159}, c = {95603668299531} },
+	}
+	local t = {}
+	local u = {}
+	for v, w in pairs(s) do
+		for v, x in ipairs(w.a or {}) do
+			t[tostring(x)] = true
+		end
+		for v, y in ipairs({ "b", "c" }) do
+			for v, x in ipairs(w[y] or {}) do
+				u[tostring(x)] = true
+			end
+		end
+	end
+	local z = {
+		["HitBlock"] = true,
+		["Block"] = true,
+		["Parry"] = true,
+	}
+	local ab = {
+		["105622703986480"] = true,
+		["106125836357183"] = true,
+		["133485404312556"] = true,
+		["118692568925578"] = true,
+		["131670308099262"] = true,
+		["133575373482710"] = true,
+		["136923475264074"] = true,
+		["104642908776394"] = true,
+		["130669630771446"] = true,
+		["311104811"] = true,
+		["9087418452"] = true,
+	}
+	local function ad(ae)
+		if not ae then
+			return nil
+		end
+		return tostring(ae):match("%d+")
+	end
+	local function af(ag, ah)
+		local ai = lp.Character
+		local aj = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ag or not aj then
+			return false
+		end
+		local ak = aj.Position - ag.Position
+		local al = ak.Magnitude
+		if al > ah or al == 0 then
+			return false
+		end
+		if not e.h then
+			return true
+		end
+		local am = ag.CFrame.LookVector
+		local an = Vector3.new(am.X, 0, am.Z)
+		local ao = Vector3.new(ak.X, 0, ak.Z)
+		if an.Magnitude == 0 or ao.Magnitude == 0 then
+			return false
+		end
+		return an.Unit:Dot(ao.Unit) >= r
+	end
+	local function ap(ae)
+		pcall(function()
+			q:FireServer(buffer.fromstring(ae and "a\001" or "a\000"))
+		end)
+	end
+	local function aq()
+		if not e.f then
+			return
+		end
+		e.m += 1
+		local ar = e.m
+		if not e.l then
+			e.l = true
+			ap(true)
+		end
+		task.delay(0.3, function()
+			if e.m == ar then
+				e.l = false
+				if e.f then
+					ap(false)
+				end
+			end
+		end)
+	end
+	e.as = function()
+		e.m += 1
+		if e.l then
+			e.l = false
+			ap(false)
+		end
+	end
+	local function at(ai)
+		if not ai then
+			return
+		end
+		local au = ai:WaitForChild("Humanoid", 10)
+		local ag = ai:WaitForChild("HumanoidRootPart", 10)
+		if not au or not ag then
+			return
+		end
+		local av = au:FindFirstChildOfClass("Animator") or au:WaitForChild("Animator", 10)
+		if not av then
+			return
+		end
+		local aw = av.AnimationPlayed:Connect(function(ax)
+			if not e.f then
+				return
+			end
+			local ay = ax.Animation
+			local x = ay and ad(ay.AnimationId)
+			if not x then
+				return
+			end
+			local ah = nil
+			if t[x] then
+				ah = e.i
+			elseif u[x] then
+				ah = e.j
+			end
+			if ah and af(ag, ah) then
+				aq()
+			end
+		end)
+		table.insert(e.o, aw)
+	end
+	local function az(ba)
+		if not ba or not ba:IsA("Sound") then
+			return false
+		end
+		if z[ba.Name] then
+			return true
+		end
+		local bb = ad(ba.SoundId)
+		return bb ~= nil and ab[bb] == true
+	end
+	local function bc(ah)
+		local ai = lp.Character
+		local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ag then
+			return nil
+		end
+		local bd = workspace:FindFirstChild("Living")
+		local be = bd and bd:GetChildren() or {}
+		local bf, bg = nil, ah
+		for v, bh in ipairs(be) do
+			if bh:IsA("Model") and bh ~= ai then
+				local bi = bh:FindFirstChild("HumanoidRootPart")
+				local bj = bh:FindFirstChildOfClass("Humanoid")
+				if bi and bj and bj.Health > 0 then
+					local al = (bi.Position - ag.Position).Magnitude
+					if al <= bg then
+						bg = al
+						bf = bi
+					end
+				end
+			end
+		end
+		return bf
+	end
+	local function bk()
+		if not e.f or not e.g then
+			return
+		end
+		local bl = os.clock()
+		if bl - e.n < 0.05 then
+			return
+		end
+		if not bc(e.k) then
+			return
+		end
+		e.n = bl
+		e.m += 1
+		e.l = false
+		pcall(function()
+			q:FireServer(buffer.fromstring("a\000"))
+			q:FireServer(buffer.fromstring("c\001\000"))
+		end)
+		task.delay(0.01, function()
+			if e.f then
+				pcall(function()
+					q:FireServer(buffer.fromstring("c\000\000"))
+				end)
+			end
+		end)
+	end
+	local function bm(ai)
+		if not ai then
+			return
+		end
+		local aw = ai.DescendantAdded:Connect(function(ba)
+			if e.f and e.g and az(ba) then
+				bk()
+			end
+		end)
+		table.insert(e.o, aw)
+	end
+	pcall(function()
+		local bn = require(rs.Client.Features.Audio.AudioController)
+		local bo = bn.PlaySoundOnInstance
+		bn.PlaySoundOnInstance = function(self, bp, ba, ...)
+			if e.f and e.g and z[bp] and typeof(ba) == "Instance" and lp.Character and ba:IsDescendantOf(lp.Character) then
+				task.defer(bk)
+			end
+			return bo(self, bp, ba, ...)
+		end
+		local bq = bn.PlaySound
+		bn.PlaySound = function(self, bp, ...)
+			if e.f and e.g and z[bp] then
+				task.defer(bk)
+			end
+			return bq(self, bp, ...)
+		end
+	end)
+	local function br(bs)
+		if bs == lp then
+			return
+		end
+		if bs.Character then
+			task.spawn(at, bs.Character)
+		end
+		table.insert(e.o, bs.CharacterAdded:Connect(function(ai)
+			task.spawn(at, ai)
+		end))
+	end
+	for v, bs in ipairs(pl:GetPlayers()) do
+		br(bs)
+	end
+	table.insert(e.o, pl.PlayerAdded:Connect(br))
+	if lp.Character then
+		bm(lp.Character)
+	end
+	table.insert(e.o, lp.CharacterAdded:Connect(bm))
+end
+
+local bt = { bu = false, bv = nil }
+
+do
+	local bw = nil
+	local bx = {
+		by = 25,
+		bz = 4.5,
+		cb = 1,
+		cd = 7,
+		ce = 0.02,
+		cf = 0.01,
+		cg = 0.35,
+		ch = "jjssd_ui_pos.json",
+	}
+	local q = rs:WaitForChild("ByteNetReliable")
+	local function ci()
+		if typeof(gethui) == "function" then
+			local cj, ck = pcall(gethui)
+			if cj and ck then
+				return ck
+			end
+		end
+		local cl = game:FindFirstChildOfClass("CoreGui")
+		if cl then
+			return cl
+		end
+		return lp:WaitForChild("PlayerGui")
+	end
+	local function cm()
+		local cn = workspace.CurrentCamera
+		local co = cn and cn.ViewportSize or Vector2.new(1920, 1080)
+		local cp = co.X > 0 and co.X or 1920
+		local cq = co.Y > 0 and co.Y or 1080
+		return cp, cq, cp / cq
+	end
+	local function cr()
+		if typeof(isfile) == "function" and typeof(readfile) == "function" then
+			local cj, cs = pcall(function()
+				if isfile(bx.ch) then
+					return readfile(bx.ch)
+				end
+				return nil
+			end)
+			if cj and typeof(cs) == "string" and cs ~= "" then
+				local ct, cu = string.match(cs, "^%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*$")
+				local cv = tonumber(ct)
+				local cw = tonumber(cu)
+				if cv and cw then
+					bw.cx = math.clamp(cv, 0, 1)
+					bw.cy = math.clamp(cw, 0, 1)
+				end
+			end
+		end
+	end
+	local function cz(cp, cq)
+		bw.cx = cp
+		bw.cy = cq
+		if typeof(writefile) == "function" then
+			pcall(function()
+				writefile(bx.ch, string.format("%.6f,%.6f", cp, cq))
+			end)
+		end
+	end
+	local function da(db)
+		local cp, cq = cm()
+		local cv = db.X.Scale * cp + db.X.Offset
+		local cw = db.Y.Scale * cq + db.Y.Offset
+		cz(math.clamp(cv / cp, 0, 1), math.clamp(cw / cq, 0, 1))
+	end
+	local function dc(dd, df, dg, dh)
+		local cp, cq = cm()
+		local di = math.max(0, cp - dg)
+		local dj = math.max(0, cq - dh)
+		return math.clamp(dd, 0, di), math.clamp(df, 0, dj), cp, cq
+	end
+	local function dk(dg, dh)
+		local cp, cq = cm()
+		if bw.cx ~= nil and bw.cy ~= nil then
+			local cv, cw = dc(bw.cx * cp, bw.cy * cq, dg, dh)
+			return UDim2.fromOffset(cv, cw)
+		end
+		local cv, cw = dc(cp * 0.5 - dg * 0.5, cq * 0.25, dg, dh)
+		return UDim2.fromOffset(cv, cw)
+	end
+	local dl = nil
+	local dm = nil
+	local dn = nil
+	local dp = false
+	local dq = false
+	local dr = nil
+	local ds = nil
+	local dt = nil
+	local du = nil
+	local dv = nil
+	local function dw(dx)
+		local cn = workspace.CurrentCamera
+		if not cn then
+			return
+		end
+		if dx then
+			if du == nil then
+				du = cn.CameraType
+				dv = cn.CameraSubject
+			end
+			cn.CameraType = Enum.CameraType.Scriptable
+		else
+			if du ~= nil then
+				cn.CameraType = du
+				if dv then
+					cn.CameraSubject = dv
+				end
+				du = nil
+				dv = nil
+			end
+		end
+	end
+	local function dy(dz)
+		if dz.UserInputType == Enum.UserInputType.MouseButton1 or dz.UserInputType == Enum.UserInputType.Touch then
+			dp = true
+			dq = false
+			dr = dz
+			ds = dz.Position
+			dt = dm.Position
+		end
+	end
+	local function ea()
+		if bw.eb or not bw.ec or not dm or not dm.Parent then
+			return
+		end
+		local cp, cq = cm()
+		local ed = dm.AbsoluteSize
+		local dg = ed.X > 0 and ed.X or 54
+		local dh = ed.Y > 0 and ed.Y or 54
+		local ee = dm.Position.X.Scale * cp + dm.Position.X.Offset
+		local ef = dm.Position.Y.Scale * cq + dm.Position.Y.Offset
+		local cv, cw = dc(ee, ef, dg, dh)
+		dm.Position = UDim2.fromOffset(cv, cw)
+	end
+	local eg = false
+	local eh = 0
+	local ei = true
+	local ar = nil
+	local ej = 0
+	local ek = nil
+	local function el()
+		if ek then
+			local bp = ek
+			ek = nil
+			pcall(function()
+				rn:UnbindFromRenderStep(bp)
+			end)
+		end
+	end
+	local function em(bp, en)
+		el()
+		ek = bp
+		rn:BindToRenderStep(bp, Enum.RenderPriority.Camera.Value + 1, en)
+	end
+	local function eo()
+		local c = ar
+		ar = nil
+		if c and c.as then
+			pcall(c.as)
+		end
+		el()
+	end
+	local function ep()
+		local eq = workspace:FindFirstChild("Living")
+		if eq then
+			local er = eq:FindFirstChild(lp.Name)
+			if er and er:IsA("Model") then
+				return er
+			end
+		end
+		return lp.Character
+	end
+	local function es()
+		eo()
+		local ai = ep()
+		local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+		if bj and bj.Parent then
+			bj.AutoRotate = ei
+		end
+	end
+	local function et(ah)
+		local ai = ep()
+		local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ag then
+			return nil
+		end
+		local bf = nil
+		local bg = ah
+		local eq = workspace:FindFirstChild("Living")
+		local be = eq and eq:GetChildren() or {}
+		for v, eu in ipairs(be) do
+			local bh = eu:IsA("Model") and eu or (eu:IsA("BasePart") and eu.Name == "HumanoidRootPart" and eu.Parent or nil)
+			if bh and bh:IsA("Model") and bh ~= ai then
+				local bi = bh:FindFirstChild("HumanoidRootPart")
+				local ev = bh:FindFirstChildOfClass("Humanoid")
+				if bi and ev and ev.Health > 0 then
+					local al = (bi.Position - ag.Position).Magnitude
+					if al <= bg then
+						bg = al
+						bf = bi
+					end
+				end
+			end
+		end
+		return bf
+	end
+	local function ew(ai, bj)
+		if not ai or not bj or bj.Health <= 0 then
+			return true
+		end
+		if bj.PlatformStand then
+			return true
+		end
+		local ex = bj:GetState()
+		if ex == Enum.HumanoidStateType.Ragdoll or ex == Enum.HumanoidStateType.FallingDown or ex == Enum.HumanoidStateType.Physics then
+			return true
+		end
+		local ey = { "Stun", "Stunned", "Ragdoll", "Hitstun", "HitStun", "Knockback", "Disabled", "CantDash", "NoDash" }
+		for v, bp in ipairs(ey) do
+			local ae = ai:GetAttribute(bp)
+			if ae == true or (typeof(ae) == "number" and ae > 0) then
+				return true
+			end
+			local ez = lp:GetAttribute(bp)
+			if ez == true or (typeof(ez) == "number" and ez > 0) then
+				return true
+			end
+		end
+		return false
+	end
+	local fa = nil
+	local function fb()
+		if fa then
+			return fa
+		end
+		local cj, ck = pcall(function()
+			return {
+				fc = require(rs.Shared.Network.Inputs),
+				fd = require(rs.Client.Features.Movement.MovementController),
+				fe = require(rs.Client.Features.State.StateController),
+				cg = require(rs.Client.Features.Cooldown.CooldownController),
+				ff = require(rs.Shared.Enums.Movement.DirectionEnum),
+				fg = require(rs.Shared.Enums.State.StateEnum),
+			}
+		end)
+		if cj and typeof(ck) == "table" then
+			fa = ck
+			return ck
+		end
+		return nil
+	end
+	local function fh()
+		local fi = fb()
+		if fi and fi.cg and typeof(fi.cg.Check) == "function" then
+			local cj, ck = pcall(function()
+				return fi.cg:Check(fi.fg.Dash)
+			end)
+			if cj then
+				return ck and true or false
+			end
+		end
+		return false
+	end
+	local function fj(ag, bi)
+		if not ag or not ag.Parent or not bi or not bi.Parent then
+			return
+		end
+		local db = ag.Position
+		local fk = bi.Position
+		local fl = Vector3.new(fk.X - db.X, 0, fk.Z - db.Z)
+		if fl.Magnitude > 0.001 then
+			ag.CFrame = CFrame.lookAlong(db, fl)
+		end
+	end
+	local function fm()
+		if bw.eb or not bw.ec then
+			return
+		end
+		pcall(function()
+			q:FireServer(buffer.fromstring("c\001\000"))
+		end)
+		task.delay(bx.cf, function()
+			if bw.eb or not bw.ec then
+				return
+			end
+			pcall(function()
+				q:FireServer(buffer.fromstring("c\000\000"))
+			end)
+		end)
+	end
+	local function fn(fo, ai, fp)
+		local fi = fb()
+		if not fi then
+			return false
+		end
+		local fd = fi.fd
+		local fe = fi.fe
+		local fq = fi.ff
+		local fr = fi.fg
+		if not (fd and fd.MovementFunctions and fd.MovementFunctions.Dash and typeof(fd.MovementFunctions.Dash.Cast) == "function") then
+			return false
+		end
+		local fs = fo == -1 and fq.Left or fq.Right
+		pcall(function()
+			if fi.fc and fi.fc.Dash and typeof(fi.fc.Dash.send) == "function" then
+				fi.fc.Dash.send()
+			end
+		end)
+		local cj = pcall(function()
+			fd.MovementFunctions.Dash.Cast(ai, {
+				Direction = fs,
+				Plain = true,
+				HadAirStateBeforeDash = fe and fe:GetState(fr.Air) ~= nil or false,
+				DashStartCallback = function(ft)
+					fd.isDashing = true
+					if fd.Bridge and typeof(fd.Bridge.Fire) == "function" then
+						fd.Bridge:Fire({ Type = "Dash", State = "Start", Length = ft, Direction = fs })
+					end
+					if fe then
+						fe:AddClientState(fr.Dash)
+					end
+				end,
+				DashFinishCallback = function(bp, fu)
+					if fd.Bridge and typeof(fd.Bridge.Fire) == "function" then
+						fd.Bridge:Fire({ Type = "Dash", State = "End", Name = bp, Targets = fu })
+					end
+					task.delay(0.1, function()
+						fd.isDashing = false
+					end)
+					if fe then
+						fe:RemoveClientState(fr.Dash)
+					end
+					if fp then
+						fp()
+					end
+				end,
+			})
+		end)
+		return cj
+	end
+	local function fv()
+		if bw.eb or not bw.ec then
+			return nil, "invalid"
+		end
+		if eg then
+			return nil, "busy"
+		end
+		if os.clock() - eh < bx.cg then
+			return nil, "cooldown"
+		end
+		local ai = ep()
+		local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+		local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ai or not bj or not ag or not ag.Parent or bj.Health <= 0 then
+			return nil, "invalid"
+		end
+		if ew(ai, bj) then
+			return nil, "stunned"
+		end
+		if fh() then
+			return nil, "cooldown"
+		end
+		local bi = et(bx.by)
+		if not bi then
+			return nil, "notarget"
+		end
+		eg = true
+		eh = os.clock()
+		local fw = bj.Health
+		local fo = math.random(1, 2) == 1 and -1 or 1
+		local fx = fo == -1 and "Left" or "Right"
+		local cn = workspace.CurrentCamera
+		local fy = cn and cn.CFrame.RightVector or Vector3.new(1, 0, 0)
+		local fz = Vector3.new(fy.X, 0, fy.Z)
+		if fz.Magnitude < 0.001 then
+			fz = Vector3.new(1, 0, 0)
+		else
+			fz = fz.Unit
+		end
+		ej += 1
+		local ga = ej
+		local gb = false
+		local gc = false
+		local gd = os.clock()
+		local ge = nil
+		ei = bj.AutoRotate
+		bj.AutoRotate = false
+		local as
+		as = function()
+			if gb then
+				return
+			end
+			gb = true
+			el()
+			local gf = ep()
+			local gg = gf and gf:FindFirstChildOfClass("Humanoid")
+			if gg and gg.Parent then
+				gg.AutoRotate = ei
+			end
+			if ar and ar.x == ga then
+				ar = nil
+			end
+			eg = false
+		end
+		ar = { x = ga, as = as }
+		local function gh()
+			if bw.eb or not bw.ec or gb then
+				as()
+				return
+			end
+			if ge ~= nil then
+				return
+			end
+			ge = os.clock() + 0.3
+			em("jjssd_face_" .. ga, function()
+				if bw.eb or not bw.ec or gb then
+					as()
+					return
+				end
+				if os.clock() >= ge then
+					as()
+					return
+				end
+				local gf = ep()
+				local gg = gf and gf:FindFirstChildOfClass("Humanoid")
+				local gi = gf and gf:FindFirstChild("HumanoidRootPart")
+				if not gg or not gi or not gi.Parent or gg.Health <= 0 or gg.Health < fw or ew(gf, gg) then
+					as()
+					return
+				end
+				gg.AutoRotate = false
+				if bi and bi.Parent then
+					fj(gi, bi)
+				end
+			end)
+		end
+		local function gj()
+			if bw.eb or not bw.ec or gb then
+				as()
+				return
+			end
+			local gf = ep()
+			local gg = gf and gf:FindFirstChildOfClass("Humanoid")
+			local gi = gf and gf:FindFirstChild("HumanoidRootPart")
+			if not gg or not gi or not gi.Parent or gg.Health <= 0 or gg.Health < fw or ew(gf, gg) then
+				as()
+				return
+			end
+			gg.AutoRotate = false
+			local db = gi.Position
+			local fl = nil
+			local al = nil
+			if bi and bi.Parent then
+				local fk = bi.Position
+				fl = Vector3.new(fk.X - db.X, 0, fk.Z - db.Z)
+				al = fl.Magnitude
+				if al > 0.01 then
+					fj(gi, bi)
+				end
+			end
+			local gk = gi:FindFirstChildOfClass("BodyVelocity")
+			if not gk then
+				if gc then
+					gh()
+				elseif os.clock() - gd > 0.25 then
+					gh()
+				end
+				return
+			end
+			gc = true
+			local gl = gk.Velocity
+			local gm = Vector3.new(gl.X, 0, gl.Z).Magnitude
+			local gn = (gm > 5 and gm or 90) * bx.cb
+			local go
+			if fl and al and al > 0.01 then
+				local gp = fl / al
+				local gq = Vector3.new(-gp.Z, 0, gp.X) * fo
+				local gr = math.clamp((al - bx.bz) * bx.cd, -gn * 0.85, gn * 0.85)
+				go = gq * gn + gp * gr
+			else
+				go = fz * gn * fo
+			end
+			if go.Magnitude > 0.001 then
+				go = go.Unit * gn
+			else
+				go = Vector3.zero
+			end
+			gk.Velocity = Vector3.new(go.X, gl.Y, go.Z)
+		end
+		em("jjssd_orbit_" .. ga, gj)
+		local gs = fn(fo, ai, gh)
+		if not gs then
+			as()
+			return nil, "invalid"
+		end
+		task.delay(bx.ce, function()
+			if not bw.eb and bw.ec and not gb then
+				fm()
+			end
+		end)
+		task.delay(0.6, function()
+			if not gb then
+				gh()
+			end
+		end)
+		return fx, "ok"
+	end
+	local function as()
+		if bw.eb then
+			return
+		end
+		bw.eb = true
+		bw.ec = false
+		dp = false
+		dq = false
+		dr = nil
+		dw(false)
+		pcall(es)
+		for v, aw in ipairs(bw.o) do
+			pcall(function()
+				aw:Disconnect()
+			end)
+		end
+		table.clear(bw.o)
+		if dl and dl.Parent then
+			dl:Destroy()
+		end
+		bw.dl = nil
+		bt.bu = false
+		bt.bv = nil
+	end
+	function bt.gt()
+		if bt.bu then
+			return
+		end
+		bt.bu = true
+		bw = {
+			ec = true,
+			eb = false,
+			o = {},
+			dl = nil,
+			es = es,
+			cx = nil,
+			cy = nil,
+		}
+		cr()
+		dl = Instance.new("ScreenGui")
+		dl.Name = "SideDashFloatGui"
+		dl.ResetOnSpawn = false
+		dl.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		dl.DisplayOrder = 999
+		dl.Parent = ci()
+		bw.dl = dl
+		local gu = UDim2.fromOffset(54, 54)
+		dm = Instance.new("Frame")
+		dm.Name = "MainFrame"
+		dm.Size = gu
+		dm.Position = dk(54, 54)
+		dm.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		dm.BackgroundTransparency = 0
+		dm.BorderSizePixel = 0
+		dm.Active = true
+		dm.ClipsDescendants = true
+		dm.Parent = dl
+		local gv = Instance.new("UICorner")
+		gv.CornerRadius = UDim.new(1, 0)
+		gv.Parent = dm
+		local gw = Instance.new("UIStroke")
+		gw.Color = Color3.fromRGB(45, 45, 45)
+		gw.Thickness = 1
+		gw.Transparency = 0.2
+		gw.Parent = dm
+		dn = Instance.new("TextButton")
+		dn.Name = "DashBtn"
+		dn.Size = UDim2.fromScale(1, 1)
+		dn.Position = UDim2.fromScale(0.5, 0.5)
+		dn.AnchorPoint = Vector2.new(0.5, 0.5)
+		dn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		dn.BackgroundTransparency = 0
+		dn.BorderSizePixel = 0
+		dn.Text = "DASH"
+		dn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		dn.TextSize = 11
+		dn.Font = Enum.Font.GothamBold
+		dn.AutoButtonColor = true
+		dn.Active = true
+		dn.Parent = dm
+		local gx = Instance.new("UICorner")
+		gx.CornerRadius = UDim.new(1, 0)
+		gx.Parent = dn
+		table.insert(bw.o, dm.InputBegan:Connect(dy))
+		table.insert(bw.o, dn.InputBegan:Connect(dy))
+		table.insert(bw.o, ui.InputChanged:Connect(function(dz)
+			if not dp or bw.eb or not bw.ec then
+				return
+			end
+			if dz == dr or (dr and dr.UserInputType == Enum.UserInputType.MouseButton1 and dz.UserInputType == Enum.UserInputType.MouseMovement) then
+				local ak = dz.Position - ds
+				if ak.Magnitude > 6 and not dq then
+					dq = true
+					dw(true)
+				end
+				if not dq then
+					return
+				end
+				local cp, cq = cm()
+				local gy = dm.AbsoluteSize
+				local dg = gy.X > 0 and gy.X or 54
+				local dh = gy.Y > 0 and gy.Y or 54
+				local dd = dt.X.Offset + dt.X.Scale * cp + ak.X
+				local df = dt.Y.Offset + dt.Y.Scale * cq + ak.Y
+				local cv, cw = dc(dd, df, dg, dh)
+				dm.Position = UDim2.fromOffset(cv, cw)
+				da(dm.Position)
+			end
+		end))
+		table.insert(bw.o, ui.InputEnded:Connect(function(dz)
+			if dz == dr then
+				local gz = dq
+				dp = false
+				dq = false
+				dr = nil
+				if gz then
+					dw(false)
+					da(dm.Position)
+				end
+			end
+		end))
+		local ha = workspace.CurrentCamera
+		if ha then
+			table.insert(bw.o, ha:GetPropertyChangedSignal("ViewportSize"):Connect(ea))
+		end
+		table.insert(bw.o, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+			ea()
+			local cn = workspace.CurrentCamera
+			if cn then
+				table.insert(bw.o, cn:GetPropertyChangedSignal("ViewportSize"):Connect(ea))
+			end
+		end))
+		local hb = 0
+		table.insert(bw.o, dn.Activated:Connect(function()
+			if bw.eb or not bw.ec or dq then
+				return
+			end
+			local fs, hd = fv()
+			hb += 1
+			local he = hb
+			if fs then
+				dn.Text = fs == "Left" and "L" or "R"
+			elseif hd == "notarget" then
+				dn.Text = "NO"
+			elseif hd == "cooldown" then
+				dn.Text = "CD"
+			elseif hd == "stunned" then
+				dn.Text = "HIT"
+			else
+				return
+			end
+			task.delay(0.5, function()
+				if not bw.eb and bw.ec and hb == he and dn and dn.Parent then
+					dn.Text = "DASH"
+				end
+			end)
+		end))
+		bt.bv = as
+	end
+	function bt.as()
+		if bt.bv then
+			bt.bv()
+		end
+	end
+end
+
+local hf = { bu = false, bv = nil }
+
+function hf.gt()
+	if hf.bu then
+		return
+	end
+	hf.bu = true
+	local q = rs:WaitForChild("ByteNetReliable")
+	local bx = {
+		f = true,
+		hg = true,
+		hh = true,
+		hi = true,
+		bz = 4,
+		hj = 3,
+		hk = 0.45,
+		i = 25,
+		hl = 1.2,
+		hm = 0.1,
+		hn = 0.3,
+		cg = 0.3,
+		ch = "rcounter_ui_pos.json",
+	}
+	local ho, fd, fe, fr, fq, hp, hq, hr
+	local hs, ht = pcall(function()
+		ho = require(rs.Shared.Network.Inputs)
+		fd = require(rs.Client.Features.Movement.MovementController)
+		fe = require(rs.Client.Features.State.StateController)
+		fr = require(rs.Shared.Enums.State.StateEnum)
+		fq = require(rs.Shared.Enums.Movement.DirectionEnum)
+		hp = require(rs.Shared.Utility.MiscHelpers)
+		hq = require(rs.Client.Features.Character.Ragdoll)
+		hr = require(rs.Client.Features.Cooldown.CooldownController)
+	end)
+	if not hs then
+		hf.bu = false
+		warn("[RCounter] " .. tostring(ht))
+		return
+	end
+	local o = {}
+	local eb = false
+	local dl = nil
+	local cx = nil
+	local cy = nil
+	local dp = false
+	local dq = false
+	local dr = nil
+	local ds = nil
+	local dt = nil
+	local hu = false
+	local hv = 0
+	local hw = 0
+	local hx = "rcounter_steer"
+	local hy = false
+	local hz = nil
+	local ia = -1
+	local ib = nil
+	local ic = 0
+	local id = true
+	local function ie(aw)
+		table.insert(o, aw)
+		return aw
+	end
+	local function ci()
+		if typeof(gethui) == "function" then
+			local cj, ck = pcall(gethui)
+			if cj and ck then
+				return ck
+			end
+		end
+		local cl = game:FindFirstChildOfClass("CoreGui")
+		if cl then
+			return cl
+		end
+		return lp:WaitForChild("PlayerGui")
+	end
+	local function cm()
+		local cn = workspace.CurrentCamera
+		local co = cn and cn.ViewportSize or Vector2.new(1920, 1080)
+		local cp = co.X > 0 and co.X or 1920
+		local cq = co.Y > 0 and co.Y or 1080
+		return cp, cq
+	end
+	local function cr()
+		if typeof(isfile) == "function" and typeof(readfile) == "function" then
+			local cj, cs = pcall(function()
+				if isfile(bx.ch) then
+					return readfile(bx.ch)
+				end
+				return nil
+			end)
+			if cj and typeof(cs) == "string" and cs ~= "" then
+				local ct, cu = string.match(cs, "^%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*$")
+				local cv = tonumber(ct)
+				local cw = tonumber(cu)
+				if cv and cw then
+					cx = math.clamp(cv, 0, 1)
+					cy = math.clamp(cw, 0, 1)
+				end
+			end
+		end
+	end
+	local function cz(cp, cq)
+		cx = cp
+		cy = cq
+		if typeof(writefile) == "function" then
+			pcall(function()
+				writefile(bx.ch, string.format("%.6f,%.6f", cp, cq))
+			end)
+		end
+	end
+	local function dc(dd, df, dg, dh)
+		local cp, cq = cm()
+		return math.clamp(dd, 0, math.max(0, cp - dg)), math.clamp(df, 0, math.max(0, cq - dh)), cp, cq
+	end
+	local function da(db)
+		local cp, cq = cm()
+		local cv = db.X.Scale * cp + db.X.Offset
+		local cw = db.Y.Scale * cq + db.Y.Offset
+		cz(math.clamp(cv / cp, 0, 1), math.clamp(cw / cq, 0, 1))
+	end
+	local function ep()
+		local eq = workspace:FindFirstChild("Living")
+		if eq then
+			local er = eq:FindFirstChild(lp.Name)
+			if er and er:IsA("Model") then
+				return er
+			end
+		end
+		return lp.Character
+	end
+	local function ig(eu, ih)
+		if not eu then
+			return false
+		end
+		for v, bp in ipairs(ih) do
+			local cj, ae = pcall(function()
+				return eu:GetAttribute(bp)
+			end)
+			if cj then
+				if ae == true then
+					return true
+				end
+				if typeof(ae) == "number" and ae > 0 then
+					return true
+				end
+			end
+			local ii = eu:FindFirstChild(bp, true)
+			if ii then
+				if ii:IsA("BoolValue") and ii.Value then
+					return true
+				elseif (ii:IsA("NumberValue") or ii:IsA("IntValue")) and ii.Value > 0 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local function ij()
+		if not hr or typeof(hr.Check) ~= "function" then
+			return false
+		end
+		local cj, eg = pcall(function()
+			return hr:Check("RagdollCancel") or hr:Check("RCB")
+		end)
+		if cj and eg then
+			return true
+		end
+		local ik, il = pcall(function()
+			for v, be in ipairs({ hr.Cooldowns, hr.ClientCooldowns, hr.CooldownData }) do
+				for bp in pairs(be) do
+					if typeof(bp) == "string" then
+						local zlo = string.lower(bp)
+						if string.find(zlo, "ragdollcancel", 1, true) or string.find(zlo, "ragdollcd", 1, true) then
+							return true
+						end
+					end
+				end
+			end
+			return false
+		end)
+		if ik and il then
+			return true
+		end
+		return false
+	end
+	local function im(ai)
+		if os.clock() - hw < bx.cg then
+			return true
+		end
+		if ij() then
+			return true
+		end
+		local iq = {
+			"RagdollCancelCooldown",
+			"RagdollCancelCD",
+			"CancelCooldown",
+			"CancelCD",
+			"EvasiveCooldown",
+			"EvasiveCD",
+			"RagdollCooldown",
+			"RagdollCD",
+			"CantCancel",
+			"NoRagdollCancel",
+		}
+		if ig(ai, iq) or ig(lp, iq) then
+			return true
+		end
+		local ir, is = pcall(function()
+			for v, y in ipairs({ "RagdollCooldown", "RagdollCancelCooldown", "CancelCooldown", "EvasiveCooldown" }) do
+				if fr[y] and fe:GetState(fr[y]) then
+					return true
+				end
+			end
+			return false
+		end)
+		if ir and is then
+			return true
+		end
+		if fd and typeof(fd) == "table" then
+			for v, y in ipairs({ "RagdollCancelCooldown", "CancelCooldown", "ragdollCancelCd", "cancelCd" }) do
+				local ae = fd[y]
+				if typeof(ae) == "number" and ae > 0 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local function it(iu)
+		local db = iu.Position
+		local am = iu.LookVector
+		local fl = Vector3.new(am.X, 0, am.Z)
+		if fl.Magnitude <= 0.001 then
+			return CFrame.new(db)
+		end
+		return CFrame.lookAlong(db, fl)
+	end
+	local function fj(ag, bi)
+		if not ag or not ag.Parent or not bi or not bi.Parent then
+			return
+		end
+		local db = ag.Position
+		local fk = bi.Position
+		local fs = Vector3.new(fk.X - db.X, 0, fk.Z - db.Z)
+		if fs.Magnitude > 0.001 then
+			ag.CFrame = CFrame.lookAlong(db, fs)
+		end
+	end
+	local function iv()
+		hy = false
+		pcall(function()
+			rn:UnbindFromRenderStep(hx)
+		end)
+		ib = nil
+		hz = nil
+		local ai = ep()
+		local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+		if bj and bj.Parent then
+			bj.AutoRotate = id
+		end
+	end
+	local function iw(ai, bj, bi, fs)
+		if eb or not bx.hi then
+			return
+		end
+		if not ai or not bi then
+			return
+		end
+		iv()
+		hy = true
+		hz = bi
+		ia = (fs == fq.Left) and -1 or 1
+		ib = ai.PrimaryPart and ai.PrimaryPart:FindFirstChildOfClass("BodyVelocity")
+		id = bj and bj.AutoRotate or true
+		ic = os.clock()
+		rn:BindToRenderStep(hx, Enum.RenderPriority.Camera.Value + 1, function()
+			if eb or not hy then
+				return
+			end
+			if os.clock() - ic > bx.hk then
+				iv()
+				return
+			end
+			local gf = ep()
+			local ag = gf and gf:FindFirstChild("HumanoidRootPart")
+			local gg = gf and gf:FindFirstChildOfClass("Humanoid")
+			local ix = hz
+			if not ag or not ag.Parent or not gg or gg.Health <= 0 or not ix or not ix.Parent then
+				iv()
+				return
+			end
+			gg.AutoRotate = false
+			local db = ag.Position
+			local fk = ix.Position
+			local iy = Vector3.new(fk.X - db.X, 0, fk.Z - db.Z)
+			local al = iy.Magnitude
+			if al <= 0.001 then
+				return
+			end
+			ag.CFrame = CFrame.lookAlong(db, iy)
+			local iu = it(ag.CFrame)
+			local iz = ib
+			if not iz or not iz.Parent then
+				iz = ag:FindFirstChildOfClass("BodyVelocity")
+				ib = iz
+			end
+			if not iz then
+				return
+			end
+			local ja = iz.Velocity
+			local gn = Vector3.new(ja.X, 0, ja.Z).Magnitude
+			if gn < 1 then
+				local jb = math.clamp((os.clock() - ic) / 0.36, 0, 1)
+				gn = 90 - 68 * jb
+			end
+			local jc = Vector3.new(db.X - fk.X, 0, db.Z - fk.Z).Unit
+			local jd = -math.clamp((al - bx.bz) * bx.hj, -gn * 0.75, gn * 0.75)
+			local je = math.sqrt(math.max(gn * gn - jd * jd, 0))
+			local jf = iu.RightVector * ia
+			iz.Velocity = jf * je + jc * jd + Vector3.new(0, ja.Y, 0)
+		end)
+	end
+	local function et(ah)
+		local ai = ep()
+		local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ag then
+			return nil
+		end
+		local eq = workspace:FindFirstChild("Living")
+		local be = eq and eq:GetChildren() or {}
+		local bf, bg = nil, ah
+		for v, eu in ipairs(be) do
+			local bh = eu:IsA("Model") and eu or nil
+			if bh and bh ~= ai then
+				local bi = bh:FindFirstChild("HumanoidRootPart")
+				local ev = bh:FindFirstChildOfClass("Humanoid")
+				if bi and ev and ev.Health > 0 then
+					local al = (bi.Position - ag.Position).Magnitude
+					if al <= bg then
+						bg = al
+						bf = bi
+					end
+				end
+			end
+		end
+		return bf
+	end
+	local function jg(ag, bi)
+		if not ag then
+			return fq.Left
+		end
+		if bi and bi.Parent then
+			local db = ag.Position
+			local fk = bi.Position
+			local jh = Vector3.new(ag.CFrame.RightVector.X, 0, ag.CFrame.RightVector.Z)
+			local iy = Vector3.new(fk.X - db.X, 0, fk.Z - db.Z)
+			if jh:Dot(iy) > 0 then
+				return fq.Left
+			end
+			return fq.Right
+		end
+		return math.random(1, 2) == 1 and fq.Left or fq.Right
+	end
+	local function ji(ai, bj, fs)
+		if fd.isDashing then
+			return false
+		end
+		local cj = pcall(function()
+			fd.MovementFunctions.Dash.Cast(ai, {
+				RagdollCancel = true,
+				Direction = fs,
+				DashStartCallback = function(ft)
+					fd.isDashing = true
+					pcall(function()
+						fd.Bridge:Fire({ Type = "Dash", State = "Start", Length = ft, Direction = fs })
+					end)
+					pcall(function()
+						fe:AddClientState(fr.Dash)
+					end)
+					if bj and bj.Parent then
+						bj:SetAttribute("SilenceFootsteps", true)
+					end
+				end,
+				DashFinishCallback = function(bp, fu)
+					pcall(function()
+						fd.Bridge:Fire({ Type = "Dash", State = "End", Name = bp, Targets = fu })
+					end)
+					pcall(function()
+						fe:RemoveClientState(fr.Dash)
+					end)
+					task.delay(0.5, function()
+						fd.isDashing = false
+						if bj and bj.Parent then
+							bj:SetAttribute("SilenceFootsteps", false)
+						end
+					end)
+				end,
+				StateRemoveSignal = fe.StateRemovedSignal,
+			})
+		end)
+		return cj
+	end
+	local function jj()
+		if eb or not bx.hg then
+			return
+		end
+		pcall(function()
+			q:FireServer(buffer.fromstring("c\001\000"))
+		end)
+		task.delay(bx.hn, function()
+			if eb then
+				return
+			end
+			pcall(function()
+				q:FireServer(buffer.fromstring("c\000\000"))
+			end)
+		end)
+	end
+	local function jk(ai, bj)
+		if not ai or not bj or bj.Health <= 0 then
+			return false
+		end
+		if bj:GetState() == Enum.HumanoidStateType.Physics then
+			return true
+		end
+		if fe:GetState(fr.Ragdoll) then
+			return true
+		end
+		if hq.IsRagdolled then
+			return true
+		end
+		return false
+	end
+	local function jl()
+		if eb or not bx.f or hu then
+			return
+		end
+		local ai = ep()
+		local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+		local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+		if not ai or not bj or not ag or bj.Health <= 0 then
+			return
+		end
+		if not jk(ai, bj) or im(ai) then
+			return
+		end
+		local bi = et(bx.i)
+		if not bi then
+			return
+		end
+		hu = true
+		hw = os.clock()
+		hv = os.clock() + bx.cg
+		local fs = jg(ag, bi)
+		pcall(function()
+			ho.Dash.send()
+		end)
+		pcall(function()
+			fd.Bridge:Fire({ Type = "Dash", State = "Ragdoll", Direction = fs })
+		end)
+		if bx.hh then
+			pcall(function()
+				hp.CleanUpVelocities(ai)
+			end)
+			pcall(function()
+				hq.disable(ai)
+			end)
+			ji(ai, bj, fs)
+		end
+		iw(ai, bj, bi, fs)
+		task.spawn(function()
+			local jm = os.clock() + bx.hm
+			local jn = os.clock() + bx.hk + bx.hl
+			while not eb and os.clock() < jn do
+				local gf = ep()
+				local gi = gf and gf:FindFirstChild("HumanoidRootPart")
+				local gg = gf and gf:FindFirstChildOfClass("Humanoid")
+				if not gf or not gi or not gg or gg.Health <= 0 then
+					return
+				end
+				if os.clock() >= jm and not hy and gg:GetState() ~= Enum.HumanoidStateType.Physics then
+					if bx.hg then
+						local jo = et(bx.i)
+						if jo then
+							fj(gi, jo)
+						end
+						jj()
+					end
+					return
+				end
+				task.wait()
+			end
+		end)
+		task.delay(bx.cg, function()
+			if os.clock() >= hv then
+				hu = false
+			end
+		end)
+	end
+	cr()
+	dl = Instance.new("ScreenGui")
+	dl.Name = "RCounterGui"
+	dl.ResetOnSpawn = false
+	dl.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	dl.DisplayOrder = 999
+	dl.Parent = ci()
+	local dm = Instance.new("Frame")
+	dm.Name = "MainFrame"
+	dm.Size = UDim2.fromOffset(54, 54)
+	do
+		local cp, cq = cm()
+		if cx and cy then
+			local cv, cw = dc(cx * cp, cy * cq, 54, 54)
+			dm.Position = UDim2.fromOffset(cv, cw)
+		else
+			local cv, cw = dc(cp * 0.5 - 27, cq * 0.35, 54, 54)
+			dm.Position = UDim2.fromOffset(cv, cw)
+		end
+	end
+	dm.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	dm.BorderSizePixel = 0
+	dm.Active = true
+	dm.ClipsDescendants = true
+	dm.Parent = dl
+	local gv = Instance.new("UICorner")
+	gv.CornerRadius = UDim.new(1, 0)
+	gv.Parent = dm
+	local gw = Instance.new("UIStroke")
+	gw.Color = Color3.fromRGB(45, 45, 45)
+	gw.Thickness = 1
+	gw.Transparency = 0.2
+	gw.Parent = dm
+	local dn = Instance.new("TextButton")
+	dn.Name = "ToggleBtn"
+	dn.Size = UDim2.fromScale(1, 1)
+	dn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	dn.BackgroundTransparency = 0
+	dn.BorderSizePixel = 0
+	dn.Text = "👊"
+	dn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	dn.TextSize = 22
+	dn.Font = Enum.Font.GothamBold
+	dn.AutoButtonColor = true
+	dn.Parent = dm
+	local gx = Instance.new("UICorner")
+	gx.CornerRadius = UDim.new(1, 0)
+	gx.Parent = dn
+	local function jp()
+		if eb then
+			return
+		end
+		eb = true
+		bx.f = false
+		iv()
+		for v, aw in ipairs(o) do
+			pcall(function()
+				aw:Disconnect()
+			end)
+		end
+		table.clear(o)
+		if dl and dl.Parent then
+			dl:Destroy()
+		end
+		hf.bu = false
+		hf.bv = nil
+	end
+	local function dy(dz)
+		if dz.UserInputType == Enum.UserInputType.MouseButton1 or dz.UserInputType == Enum.UserInputType.Touch then
+			dp = true
+			dq = false
+			dr = dz
+			ds = dz.Position
+			dt = dm.Position
+		end
+	end
+	ie(dm.InputBegan:Connect(dy))
+	ie(dn.InputBegan:Connect(dy))
+	ie(ui.InputChanged:Connect(function(dz)
+		if not dp or eb then
+			return
+		end
+		if dz ~= dr and not (dr and dr.UserInputType == Enum.UserInputType.MouseButton1 and dz.UserInputType == Enum.UserInputType.MouseMovement) then
+			return
+		end
+		local ak = dz.Position - ds
+		if not dq then
+			if ak.Magnitude <= 6 then
+				return
+			end
+			dq = true
+		end
+		local cp, cq = cm()
+		local dg = dm.AbsoluteSize.X > 0 and dm.AbsoluteSize.X or 54
+		local dh = dm.AbsoluteSize.Y > 0 and dm.AbsoluteSize.Y or 54
+		local dd = dt.X.Offset + dt.X.Scale * cp + ak.X
+		local df = dt.Y.Offset + dt.Y.Scale * cq + ak.Y
+		local cv, cw = dc(dd, df, dg, dh)
+		dm.Position = UDim2.fromOffset(cv, cw)
+	end))
+	ie(ui.InputEnded:Connect(function(dz)
+		if dz == dr then
+			local jq = dq
+			dp = false
+			dq = false
+			dr = nil
+			if jq then
+				da(dm.Position)
+			end
+		end
+	end))
+	ie(dn.Activated:Connect(function()
+		if eb or dq then
+			return
+		end
+		local ai = ep()
+		local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+		if not jk(ai, bj) or not et(bx.i) then
+			return
+		end
+		task.spawn(jl)
+	end))
+	ie(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		if eb or not dl or not dl.Parent then
+			return
+		end
+		local cp, cq = cm()
+		local jr = dm.Position
+		local cv, cw = dc(jr.X.Scale * cp + jr.X.Offset, jr.Y.Scale * cq + jr.Y.Offset, 54, 54)
+		dm.Position = UDim2.fromOffset(cv, cw)
+	end))
+	hf.bv = jp
+end
+
+function hf.as()
+	if hf.bv then
+		hf.bv()
+	end
+end
+
+local js = { f = false }
+
+do
+	local function jt(ih)
+		local ju = rs
+		for v, bp in ipairs(ih) do
+			ju = ju:FindFirstChild(bp) or ju:WaitForChild(bp, 15)
+			if not ju then
+				return nil
+			end
+		end
+		return ju
+	end
+	local function jv(ih)
+		local jw = jt(ih)
+		if not jw then
+			return nil
+		end
+		local cj, ck = pcall(require, jw)
+		if cj then
+			return ck
+		end
+		return nil
+	end
+	local function jx()
+		return lp:FindFirstChildOfClass("PlayerGui")
+	end
+	local jy = jt({ "Shared", "Effects", "General", "QTE33" })
+	if jy then
+		local cj, jz = pcall(require, jy)
+		if cj and type(jz) == "function" then
+			local ka
+			ka = hookfunction(jz, newcclosure(function(kb, kc)
+				if not js.f or type(kc) ~= "table" then
+					return ka(kb, kc)
+				end
+				local kd = kc.Callback
+				local ke = tonumber(kc.PerfectStart) or 0.75
+				local kf = tonumber(kc.MinTime) or 1.1
+				local kg = tonumber(kc.MaxTime) or 1.4
+				if kg < kf then
+					kg = kf
+				end
+				local kh = false
+				local ki = table.clone(kc)
+				ki.Callback = function(ck)
+					if not js.f then
+						if kd then
+							return kd(ck)
+						end
+						return
+					end
+					if kh then
+						return
+					end
+					kh = true
+					if kd then
+						return kd(1)
+					end
+				end
+				local kj = ka(kb, ki)
+				task.delay(math.max(kf * ke, 0.05) + 0.05, function()
+					if not js.f or kh then
+						return
+					end
+					kh = true
+					if kd then
+						pcall(kd, 1)
+					end
+				end)
+				return kj
+			end))
+		end
+	end
+	local kk = jv({ "Shared", "Effects", "General", "TugOfWar", "TugPrompt" })
+	if type(kk) == "function" then
+		local kl
+		kl = hookfunction(kk, newcclosure(function(kc)
+			local kj = kl(kc)
+			if not js.f or type(kc) ~= "table" then
+				return kj
+			end
+			local km = kc.SendPress
+			if type(km) ~= "function" then
+				return kj
+			end
+			local kn = tonumber(kc.MaxPressesPerSecond) or 10
+			local ko = 1 / math.clamp(kn, 1, 20)
+			local kp = nil
+			if type(kc.Style) == "table" then
+				kp = kc.Style.ScreenGuiName
+			end
+			local bu = true
+			task.spawn(function()
+				local jn = os.clock() + 30
+				task.wait(ko)
+				while bu and js.f and os.clock() < jn do
+					local dl = jx()
+					if kp and dl and not dl:FindFirstChild(kp) then
+						break
+					end
+					pcall(km)
+					task.wait(ko)
+				end
+				bu = false
+			end)
+			if type(kj) == "function" then
+				return function(...)
+					bu = false
+					return kj(...)
+				end
+			end
+			task.delay(30, function()
+				bu = false
+			end)
+			return kj
+		end))
+	end
+	local kq = jv({ "Shared", "Effects", "Abilities", "Takaba", "UnderArrest", "UnderArrestClash" })
+	if type(kq) == "function" then
+		local kr
+		kr = hookfunction(kq, newcclosure(function(kb, kc)
+			local ck = kr(kb, kc)
+			if not js.f or type(kc) ~= "table" or not kc.SessionId then
+				return ck
+			end
+			local ks = lp.Character
+			if kc.Character1 ~= ks and kc.Character2 ~= ks and kc.Character1 ~= kb and kc.Character2 ~= kb then
+				return ck
+			end
+			local kt = kc.SessionId
+			local ku = jv({ "Shared", "Network", "SkillsPacket" })
+			if not ku or type(ku.UnderArrestClashPress) ~= "table" then
+				return ck
+			end
+			local kv = ku.UnderArrestClashPress
+			local kw = tonumber(kc.Duration) or 2.35
+			if kc.EndTime then
+				kw = math.max(kc.EndTime - workspace:GetServerTimeNow(), 0.2)
+			end
+			task.spawn(function()
+				local jn = os.clock() + kw + 0.6
+				while js.f and os.clock() < jn do
+					task.wait(0.07)
+					local dl = jx()
+					if not dl or not dl:FindFirstChild("UnderArrestClash") then
+						break
+					end
+					pcall(function()
+						kv.send(kt)
+					end)
+				end
+			end)
+			return ck
+		end))
+	end
+	local kx = jv({ "Shared", "Network", "SkillsPacket" })
+	if type(kx) == "table" then
+		local ky = kx.DivineLoopAttacker
+		if type(ky) == "table" and type(ky.send) == "function" then
+			local kz = ky.send
+			ky.send = newcclosure(function(...)
+				if js.f then
+					return kz(true)
+				end
+				return kz(...)
+			end)
+		end
+	end
+	local la = jv({ "Shared", "Data", "Ability", "Mahoraga", "SkullBreaker" })
+	local lc = 15
+	if type(la) == "table" then
+		lc = tonumber(la.EscapePresses) or 15
+	end
+	task.spawn(function()
+		local ld = nil
+		local le = 0
+		while true do
+			if not js.f then
+				ld = nil
+				le = 0
+				task.wait(0.2)
+			else
+				local dl = jx()
+				local lf = dl and dl:FindFirstChild("SkullbreakerEscape")
+				if lf then
+					if lf ~= ld then
+						ld = lf
+						le = 0
+					end
+					if le < lc and type(kx) == "table" and type(kx.SkullEscapeMahoraga) == "table" and type(kx.SkullEscapeMahoraga.send) == "function" then
+						pcall(function()
+							kx.SkullEscapeMahoraga.send()
+						end)
+						le = le + 1
+					end
+					task.wait(0.05)
+				else
+					ld = nil
+					le = 0
+					task.wait(0.2)
+				end
+			end
+		end
+	end)
+	local lg = jv({ "Shared", "Effects", "Abilities", "Higuruma", "ClosedBarrierHiguruma", "Statements" })
+	local lh = jv({ "Shared", "Effects", "Abilities", "Higuruma", "ClosedBarrierHiguruma", "StatementAim" })
+	local li = jv({ "Client", "React", "Interfaces", "StatementInterface", "Store" })
+	local lj = {
+		lk = false,
+		ll = false,
+		lm = nil,
+	}
+	if not lj.ll then
+		if type(lh) == "table" and type(lh.Hit) == "function" and type(lh.Geometry) == "function" then
+			local zso = lh.Hit
+			local cj, ln = pcall(hookfunction, zso, newcclosure(function(lo, lq)
+				if lj.lk then
+					local lr, ls = pcall(lh.Geometry, lo)
+					if lr and ls then
+						return ls
+					end
+				end
+				local lm = lj.lm
+				if type(lm) == "function" then
+					return lm(lo, lq)
+				end
+				return zso(lo, lq)
+			end))
+			if cj then
+				lj.lm = ln
+				lj.ll = true
+			end
+		end
+	end
+	local lt = nil
+	local lu = {}
+	local lv = 0
+	local function lw()
+		if lt then
+			return lt
+		end
+		local lx = jv({ "Packages", "BridgeNet" })
+		if type(lx) ~= "table" or type(lx.ClientBridge) ~= "function" then
+			return nil
+		end
+		local cj, ly = pcall(lx.ClientBridge, "HigurumaTrial")
+		if cj and ly then
+			lt = ly
+		end
+		return lt
+	end
+	local function lz(lo, ma)
+		local ly = lw()
+		if not ly then
+			return false
+		end
+		local cj = pcall(function()
+			ly:Fire({
+				["Type"] = "Shot",
+				["Index"] = lo,
+				["At"] = ma,
+			})
+		end)
+		return cj
+	end
+	local function mb()
+		if not js.f then
+			return
+		end
+		if type(li) ~= "table" or type(li.GetState) ~= "function" then
+			return
+		end
+		local ir, ar = pcall(function()
+			return li:GetState()
+		end)
+		if not ir or type(ar) ~= "table" or ar.closed == true or type(ar.role) ~= "string" then
+			if next(lu) then
+				table.clear(lu)
+			end
+			lv = 0
+			return
+		end
+		local be = ar.statements
+		if type(be) ~= "table" then
+			return
+		end
+		local bl = workspace:GetServerTimeNow()
+		local lo = nil
+		local md = nil
+		for v, me in be do
+			if type(me) == "table" and not me.Hit and me.Result == nil then
+				local mf = tonumber(me.Glows)
+				local mg = tonumber(me.Leaves)
+				if mf and mg and bl >= mf and bl <= mg then
+					lo = tonumber(me.Index)
+					md = mg
+					break
+				end
+			end
+		end
+		if not lo then
+			return
+		end
+		if lj.ll and type(lg) == "table" and type(lg.Click) == "function" then
+			lj.lk = true
+			local mh, mi = pcall(lg.Click, Vector2.zero)
+			lj.lk = false
+			if mh and mi then
+				lv = 0
+				return
+			end
+			lv = lv + 1
+			if lv < 24 then
+				return
+			end
+			lj.ll = false
+		end
+		local mj = string.format("%d:%.3f", lo, md or 0)
+		if lu[mj] then
+			return
+		end
+		lu[mj] = true
+		if not lz(lo, bl) then
+			lu[mj] = nil
+		end
+	end
+	rn.Heartbeat:Connect(function()
+		pcall(mb)
+	end)
+	local function mk()
+		local be = {}
+		local cj, ml = pcall(getgc, true)
+		if not cj or type(ml) ~= "table" then
+			return be
+		end
+		for v, ae in ml do
+			if type(ae) == "function" and islclosure(ae) then
+				local mm, mo = pcall(getconstants, ae)
+				if mm and type(mo) == "table" and table.find(mo, "DivineLoopAttacker") then
+					local mp, w = pcall(getinfo, ae)
+					if mp and w and tostring(w.source):find("MahoragaDivineQTE", 1, true) then
+						table.insert(be, ae)
+					end
+				end
+			end
+		end
+		return be
+	end
+	task.spawn(function()
+		local mq = nil
+		local mr = {}
+		while true do
+			if not js.f then
+				mq = nil
+				mr = {}
+				task.wait(0.25)
+			else
+				local dl = jx()
+				local ms = dl and dl:FindFirstChild("MahoragaDivineQTE")
+				if ms then
+					if ms ~= mq then
+						mq = ms
+						mr = mk()
+					end
+					if #mr > 0 then
+						for v, mu in mr do
+							if not js.f then
+								break
+							end
+							pcall(mu)
+						end
+						task.wait(0.1)
+					else
+						mq = nil
+						task.wait(0.25)
+					end
+				else
+					mq = nil
+					mr = {}
+					task.wait(0.25)
+				end
+			end
+		end
+	end)
+	js.mv = function(ae)
+		js.f = ae
+		if not ae then
+			lj.lk = false
+		end
+	end
+end
+
+local mw = { f = false }
+
+do
+	local mx, my = pcall(function()
+		return require(rs:WaitForChild("Shared"):WaitForChild("Network"):WaitForChild("CharacterPacket"))
+	end)
+	if mx and my and my.OutgoingClientReplicator then
+		local mz = my.OutgoingClientReplicator
+		local na = mz.send
+		local nb = { en = na }
+		local bw = {
+			f = false,
+			nc = 14,
+			nd = true,
+			ne = 0.01,
+			nf = 0.05,
+			ng = 0,
+			nh = false,
+		}
+		local function ni(ag, nj)
+			local ju = ag
+			for v, bp in ipairs(nj) do
+				if not ju then
+					return nil
+				end
+				ju = ju:FindFirstChild(bp)
+			end
+			return ju
+		end
+		local function nk(nj)
+			local cj, ck = pcall(function()
+				local ju = ni(rs, nj)
+				if not ju then
+					return nil
+				end
+				return require(ju)
+			end)
+			if cj and type(ck) == "table" then
+				return ck
+			end
+			return nil
+		end
+		local nl = nk({ "Client", "Features", "Weapon", "WeaponController" })
+		local nm = nk({ "Client", "Features", "Ability", "AbilityController" })
+		local nn = nk({ "Client", "Features", "State", "StateController" })
+		local no = nk({ "Shared", "Network", "Inputs" })
+		local ca = "cst"
+		local aa = "atk"
+		local function np()
+			if nl and (nl.HoldingM1 or nl.IsAttacking) then
+				return true
+			end
+			if nm and nm.CastingAbility then
+				return true
+			end
+			if nn then
+				local nq = nn.ClientStates
+				if nq and nq[ca] then
+					return true
+				end
+				local nr = nn.States
+				if nr and (nr[aa] or nr[ca]) then
+					return true
+				end
+			end
+			return false
+		end
+		local ns = false
+		local nt = false
+		local function nu(nv)
+			if nt then
+				return
+			end
+			nt = true
+			local cj, ck = pcall(function()
+				if ns and type(nv) == "table" and typeof(nv.p) == "Vector3" then
+					nv.p = Vector3.new(nv.p.X, nv.p.Y - bw.nc, nv.p.Z)
+				end
+				local ix = nb.en
+				if type(ix) == "function" and ix ~= nu then
+					return ix(nv)
+				end
+			end)
+			nt = false
+			if cj then
+				return ck
+			end
+		end
+		local nw = "none"
+		if type(hookfunction) == "function" then
+			local cj, ck = pcall(hookfunction, na, nu)
+			if cj and type(ck) == "function" and ck ~= nu then
+				nb.en = ck
+				nw = "hook"
+			end
+		end
+		if nw == "none" then
+			mz.send = nu
+			nb.en = na
+			nw = "assign"
+		end
+		local nx = nil
+		local ny = nil
+		local nz = "none"
+		local oa = "none"
+		local ob = false
+		local oc = false
+		local function od(nv)
+			if ob then
+				return
+			end
+			ob = true
+			local cj, ck = pcall(function()
+				if bw.f and bw.nd then
+					local bl = os.clock()
+					local oe = math.max(0.01, bw.ne)
+					bw.ng = math.max(bw.ng, bl + oe)
+					if bw.nf > 0 and type(nx) == "function" and nx ~= od then
+						local en = nx
+						task.delay(bw.nf, function()
+							pcall(en, nv)
+						end)
+						return
+					end
+				end
+				if type(nx) == "function" and nx ~= od then
+					return nx(nv)
+				end
+			end)
+			ob = false
+			if cj then
+				return ck
+			end
+		end
+		local function of(nv)
+			if oc then
+				return
+			end
+			oc = true
+			local cj, ck = pcall(function()
+				if bw.f and bw.nd then
+					local oe = math.max(0.01, bw.ne)
+					bw.ng = math.max(bw.ng, os.clock() + oe)
+				end
+				if type(ny) == "function" and ny ~= of then
+					return ny(nv)
+				end
+			end)
+			oc = false
+			if cj then
+				return ck
+			end
+		end
+		if no then
+			if type(no.Attack) == "table" and type(no.Attack.send) == "function" then
+				local lm = no.Attack.send
+				nx = lm
+				if type(hookfunction) == "function" then
+					local cj, ck = pcall(hookfunction, lm, od)
+					if cj and type(ck) == "function" and ck ~= od then
+						nx = ck
+						nz = "hook"
+					end
+				end
+				if nz == "none" then
+					no.Attack.send = od
+					nx = lm
+					nz = "assign"
+				end
+			end
+			if type(no.RailAttack) == "table" and type(no.RailAttack.send) == "function" then
+				local lm = no.RailAttack.send
+				ny = lm
+				if type(hookfunction) == "function" then
+					local cj, ck = pcall(hookfunction, lm, of)
+					if cj and type(ck) == "function" and ck ~= of then
+						ny = ck
+						oa = "hook"
+					end
+				end
+				if oa == "none" then
+					no.RailAttack.send = of
+					ny = lm
+					oa = "assign"
+				end
+			end
+		end
+		rn.Heartbeat:Connect(function()
+			local bl = os.clock()
+			local og = np()
+			if bw.f and bw.nd and not bw.nh and og then
+				local oe = math.max(0.01, bw.ne)
+				bw.ng = bl + oe
+			end
+			local oh = false
+			if bw.f and not bw.nh and not (bw.nd and bl < bw.ng) then
+				oh = true
+			end
+			ns = oh
+		end)
+		mw.mv = function(ae)
+			bw.f = ae
+			if not ae then
+				bw.nh = false
+				bw.ng = 0
+			end
+		end
+	else
+		mw.mv = function(ae)
+			mw.f = ae
+		end
+	end
+end
+
+local oi = { f = false, al = 5 }
+
+do
+	local ac, hc, cc, mc, sc, se, ip, de
+	local oj = pcall(function()
+		ac = require(rs.Client.Features.Ability.AbilityController)
+		hc = require(rs.Client.Features.Hotbar.HotbarController)
+		cc = require(rs.Client.Features.Cooldown.CooldownController)
+		mc = require(rs.Client.Features.Movement.MovementController)
+		sc = require(rs.Client.Features.State.StateController)
+		se = require(rs.Shared.Enums.State.StateEnum)
+		ip = require(rs.Shared.Network.Inputs)
+		de = require(rs.Shared.Enums.Movement.DirectionEnum)
+	end)
+	if oj then
+		local zh = 0.6
+		local ok = {
+			ol = false,
+			om = true,
+			on = true,
+			oo = true,
+			op = true,
+			oq = true,
+			al = 5,
+			ot = {},
+		}
+		local ou = {}
+		local bu = true
+		local ov = false
+		local ow = false
+		local jo, ox, gi
+		local oy = "-"
+		local function oz(pa, en)
+			local aw = pa:Connect(en)
+			table.insert(ou, aw)
+			return aw
+		end
+		local function pb()
+			local ai = lp.Character
+			if not ai or not ai.Parent then
+				return nil
+			end
+			local bj = ai:FindFirstChildOfClass("Humanoid")
+			local ag = ai:FindFirstChild("HumanoidRootPart")
+			if not bj or not ag or bj.Health <= 0 then
+				return nil
+			end
+			return ai, bj, ag
+		end
+		local function pc()
+			if not ow then
+				return
+			end
+			ow = false
+			local ai = lp.Character
+			local bj = ai and ai:FindFirstChildOfClass("Humanoid")
+			if bj then
+				bj.AutoRotate = true
+			end
+		end
+		local function pd()
+			if ov then
+				return
+			end
+			ov = true
+			pcall(function()
+				ip.Attack.send({ pe = true })
+			end)
+		end
+		local function pf()
+			if not ov then
+				return
+			end
+			ov = false
+			pcall(function()
+				ip.Attack.send({ pe = false })
+			end)
+		end
+		local pg = {}
+		local function ph(bp)
+			if pg[bp] then
+				return pg[bp]
+			end
+			local cj, nv = pcall(ac.GetAbilityData, ac, bp)
+			if cj and nv then
+				pg[bp] = nv
+				return nv
+			end
+			return nil
+		end
+		local function pi(bp)
+			local nv = ph(bp)
+			local pj, pk = bp, 1
+			if nv then
+				local pm = nv.HotbarSettings or {}
+				local ai = lp.Character
+				local pn = ai and ai:GetAttribute("Energy")
+				if pm.CECDName and pn ~= nil then
+					pj = pm.CECDName
+					pk = pm.CECharges or 1
+				else
+					pj = nv.CooldownName or bp
+				end
+			end
+			local cj, po = pcall(function()
+				if pk > 1 then
+					return cc:CheckCharges(pj, pk)
+				end
+				return cc:Check(pj)
+			end)
+			if not cj then
+				return false
+			end
+			return not po
+		end
+		local function pp()
+			local be = {}
+			local pq = hc.CurrentHotbar
+			if type(pq) ~= "table" then
+				return be
+			end
+			for lo, pr in ipairs(pq) do
+				if type(pr) == "table" and pr.Type == "Skill" and type(pr.Name) == "string" and not pr.Locked then
+					table.insert(be, { lo = lo, bp = pr.Name })
+				end
+			end
+			return be
+		end
+		local function ps(lo, bp)
+			if ov then
+				pf()
+				task.wait(0.05)
+			end
+			local cj = pcall(function()
+				hc:ActivateSlot(lo, "Start")
+			end)
+			if not cj then
+				return false
+			end
+			oy = bp
+			local pt = ac.CastingAbility
+			if pt and pt.Name == bp and pt.Type == "Charge" then
+				task.delay(zh, function()
+					if not bu or not ok.ol then
+						return
+					end
+					if ac.CastingAbility == pt and pt.IsActive then
+						pcall(function()
+							ac:ReleaseAbility(bp)
+						end)
+					end
+				end)
+			end
+			return true
+		end
+		local function pu()
+			local ai, bj = pb()
+			if not ai or not bj then
+				return
+			end
+			if mc.isDashing then
+				return
+			end
+			local pv = false
+			pcall(function()
+				pv = sc:IsStateBlocked(se.Dash)
+			end)
+			if pv then
+				return
+			end
+			local po = false
+			pcall(function()
+				po = cc:Check("DashHit") or cc:Check("Dash")
+			end)
+			if po then
+				return
+			end
+			pcall(function()
+				ip.Dash.send()
+			end)
+			pcall(function()
+				mc.MovementFunctions.Dash.Cast(ai, {
+					Direction = de.Front,
+					HadAirStateBeforeDash = false,
+					RagdollCancel = false,
+				})
+			end)
+		end
+		local function pw(bh)
+			local zlo = string.lower(bh.Name)
+			if string.find(zlo, "boss", 1, true) then
+				return true
+			end
+			local px, py = pcall(function()
+				return bh:GetTags()
+			end)
+			if px and type(py) == "table" then
+				for v, pz in ipairs(py) do
+					if string.find(string.lower(tostring(pz)), "boss", 1, true) then
+						return true
+					end
+				end
+			end
+			for v, y in ipairs({ "Boss", "IsBoss", "boss", "BossNPC", "BossHealth" }) do
+				if bh:GetAttribute(y) ~= nil then
+					return true
+				end
+			end
+			return false
+		end
+		local function qa()
+			jo, ox, gi = nil, nil, nil
+			local ai = lp.Character
+			local ag = ai and ai:FindFirstChild("HumanoidRootPart")
+			local bd = workspace:FindFirstChild("Living")
+			if not bd then
+				return
+			end
+			local bf, qb = nil, nil
+			for v, bh in ipairs(bd:GetChildren()) do
+				if bh:IsA("Model") and bh ~= ai and not pl[bh.Name] then
+					local bj = bh:FindFirstChildOfClass("Humanoid")
+					local bi = bh:FindFirstChild("HumanoidRootPart") or bh.PrimaryPart
+					if bj and bi and bj.Health > 0 then
+						local al = ag and (bi.Position - ag.Position).Magnitude or 0
+						local qc = al
+						if ok.oq and pw(bh) then
+							qc = qc - 1000000
+						end
+						if not qb or qc < qb then
+							bf, qb = bh, qc
+						end
+					end
+				end
+			end
+			if bf then
+				jo = bf
+				ox = bf:FindFirstChildOfClass("Humanoid")
+				gi = bf:FindFirstChild("HumanoidRootPart") or bf.PrimaryPart
+			end
+		end
+		local function qd(ag, fk)
+			local fl = (fk - ag.Position) * Vector3.new(1, 0, 1)
+			if fl.Magnitude < 0.05 then
+				return
+			end
+			local qe = math.atan2(-fl.X, -fl.Z)
+			local qf = CFrame.new(ag.Position) * CFrame.Angles(0, qe, 0)
+			if ag.CFrame.LookVector:Dot(qf.LookVector) < 0.995 then
+				ag.CFrame = qf
+			end
+		end
+		oz(rn.RenderStepped, function()
+			if not ok.ol then
+				pc()
+				return
+			end
+			local ai, bj, ag = pb()
+			local bi = gi
+			if not ai or not bj or not ag or not bi or not bi.Parent then
+				pc()
+				return
+			end
+			local fk = bi.Position
+			local fl = (ag.Position - fk) * Vector3.new(1, 0, 1)
+			if fl.Magnitude < 0.01 then
+				fl = Vector3.new(0, 0, 1)
+			end
+			local fs = fl.Unit
+			if ok.om then
+				local qf = fk + fs * ok.al
+				qf = Vector3.new(qf.X, fk.Y, qf.Z)
+				if (ag.Position - qf).Magnitude > 0.7 then
+					ag.CFrame = CFrame.lookAt(qf, Vector3.new(fk.X, qf.Y, fk.Z))
+					ag.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+				elseif ok.on then
+					qd(ag, fk)
+				end
+			elseif ok.on then
+				qd(ag, fk)
+			end
+			if ok.on then
+				bj.AutoRotate = false
+				ow = true
+			else
+				pc()
+			end
+		end)
+		oz(lp.CharacterAdded, function()
+			pf()
+			ov = false
+			pc()
+			table.clear(pg)
+			jo, ox, gi = nil, nil, nil
+		end)
+		task.spawn(function()
+			while true do
+				local cj = pcall(function()
+					if not ok.ol then
+						if ov then
+							pf()
+						end
+						task.wait(0.15)
+						return
+					end
+					local v, qg = pb()
+					if not qg then
+						if ov then
+							pf()
+						end
+						task.wait(0.15)
+						return
+					end
+					qa()
+					if not (jo and ox and gi and ox.Health > 0 and gi.Parent) then
+						if ov then
+							pf()
+						end
+						task.wait(0.15)
+						return
+					end
+					local qh = false
+					for v, qi in ipairs(pp()) do
+						if ok.ot[qi.bp] ~= false and pi(qi.bp) then
+							qh = ps(qi.lo, qi.bp)
+							break
+						end
+					end
+					if qh then
+						task.wait(0.03)
+						return
+					end
+					if ok.oo then
+						pd()
+					elseif ov then
+						pf()
+					end
+					if ok.op then
+						pu()
+					end
+					task.wait(0.09)
+				end)
+				if not cj then
+					task.wait(0.02)
+				end
+				task.wait(0.02)
+			end
+		end)
+		oi.mv = function(ae)
+			ok.ol = ae
+			if not ae then
+				pf()
+				pc()
+			end
+		end
+		oi.qj = function(ae)
+			ok.al = ae
+		end
+	else
+		oi.mv = function() end
+		oi.qj = function() end
+	end
+end
+
+local qk = mt:AddLeftGroupbox({ Name = "自动格挡", Icon = "shield" })
+
+qk:CreateToggle({
+	Name = "自动格挡",
+	CurrentValue = false,
+	Flag = "AutoBlock",
+	Callback = function(ae)
+		e.f = ae
+		if not ae then
+			e.as()
+		end
+	end,
+})
+
+qk:CreateToggle({
+	Name = "面朝检测",
+	CurrentValue = true,
+	Flag = "AutoBlockFacing",
+	Callback = function(ae)
+		e.h = ae
+	end,
+})
+
+qk:CreateSlider({
+	Name = "普攻检测距离",
+	Range = { 7.5, 30 },
+	Increment = 0.5,
+	CurrentValue = 15,
+	Flag = "AutoBlockRange",
+	Callback = function(ae)
+		e.i = ae
+	end,
+})
+
+qk:CreateSlider({
+	Name = "冲刺检测距离",
+	Range = { 30, 120 },
+	Increment = 1,
+	CurrentValue = 60,
+	Flag = "AutoBlockDashRange",
+	Callback = function(ae)
+		e.j = ae
+	end,
+})
+
+qk:CreateToggle({
+	Name = "自动惩罚M1",
+	CurrentValue = false,
+	Flag = "AutoPunishM1",
+	Callback = function(ae)
+		e.g = ae
+	end,
+})
+
+qk:CreateSlider({
+	Name = "惩罚M1距离",
+	Range = { 5, 30 },
+	Increment = 1,
+	CurrentValue = 10,
+	Flag = "AutoPunishRange",
+	Callback = function(ae)
+		e.k = ae
+	end,
+})
+
+qk:CreateToggle({
+	Name = "自动打boss",
+	CurrentValue = false,
+	Flag = "AutoBoss",
+	Callback = function(ae)
+		oi.mv(ae)
+	end,
+})
+
+qk:CreateSlider({
+	Name = "跟boss脚底距离",
+	Range = { 1, 60 },
+	Increment = 1,
+	CurrentValue = 5,
+	Flag = "AutoBossDistance",
+	Callback = function(ae)
+		oi.qj(ae)
+	end,
+})
+
+local ql = mt:AddRightGroupbox({ Name = "半自动类", Icon = "swords" })
+
+ql:CreateToggle({
+	Name = "半自动侧闪抓人",
+	CurrentValue = false,
+	Flag = "SideDashGrab",
+	Callback = function(ae)
+		if ae then
+			bt.gt()
+		else
+			bt.as()
+		end
+	end,
+})
+
+ql:CreateToggle({
+	Name = "半自动挣脱布娃娃普攻",
+	CurrentValue = false,
+	Flag = "RagCounter",
+	Callback = function(ae)
+		if ae then
+			hf.gt()
+		else
+			hf.as()
+		end
+	end,
+})
+
+local qm = mt:AddLeftGroupbox({ Name = "其他", Icon = "list" })
+
+qm:CreateToggle({
+	Name = "自动QTE",
+	CurrentValue = false,
+	Flag = "AutoQTE",
+	Callback = function(ae)
+		js.mv(ae)
+	end,
+})
+
+qm:CreateToggle({
+	Name = "隐身",
+	CurrentValue = false,
+	Flag = "Invisibility",
+	Callback = function(ae)
+		mw.mv(ae)
+	end,
+})
+
+local mn = st:AddLeftGroupbox({ Name = "Menu", Icon = "monitor" })
+mn:CreateKeybind({
+	Name = "Toggle UI",
+	CurrentKeybind = "RightControl",
+	Flag = "ToggleUIKey",
+	Callback = function() end,
+	OnChanged = function(y)
+		wd:SetKeybind(y)
+	end,
+})
+mn:CreateDropdown({
+	Name = "Toggle button",
+	Options = { "Mobile only", "Mobile & PC" },
+	CurrentOption = "Mobile only",
+	AllowNone = false,
+	Flag = "ToggleButtonPlatform",
+	Callback = function(qn)
+		local qo = type(qn) == "table" and qn[1] or qn
+		wd:SetToggleButtonPlatform(qo == "Mobile & PC" and "Both" or "Mobile")
+	end,
+})
+mn:CreateButton({
+	Name = "Unload UI",
+	Icon = "power",
+	Callback = function()
+		lb:Confirm({
+			Title = "Unload?",
+			ConfirmText = "Unload",
+			Callback = function()
+				wd:Destroy()
+			end,
+		})
+	end,
+})
+
+st:CreateConfigManager({ Name = "Configs", Side = "Left" })
+st:CreateThemeManager({ Name = "Themes", Side = "Right" })
+
+wd:LoadAutoload()
+
+lb:Notify({
+	Title = sn,
+	Content = "Loaded successfully.",
+	Type = "Success",
+	Duration = 3,
+})
