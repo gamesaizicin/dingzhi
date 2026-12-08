@@ -16,8 +16,8 @@ Window = Library:CreateWindow({
     ToggleUIKeybind = "RightControl",
     ConfigurationSaving = {
         Enabled = true,
-        FolderName = "ExampleUI",
-        FileName = "rocam",
+        FolderName = "dkowifioo",
+        FileName = "battleground",
     },
     ToggleButton = { Platform = "Mobile" },
     Home = {
