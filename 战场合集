@@ -1,0 +1,45 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local SCRIPT_NAME = "选择对应游戏脚本"
+local SCRIPT_VERSION = "idk"
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/-ui/refs/heads/main/2"))()
+local Window
+
+Library:SetDefaultTheme("Rose")
+
+Window = Library:CreateWindow({
+    Name = SCRIPT_NAME,
+    LoadingSubtitle = SCRIPT_VERSION,
+    ToggleUIKeybind = "RightControl",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "ExampleUI",
+        FileName = "rocam",
+    },
+    ToggleButton = { Platform = "Mobile" },
+    Home = {
+        Title = "Welcome to " .. SCRIPT_NAME .. "!",
+        Tier = SCRIPT_VERSION,
+        Stats = { "Players", "Session", "FPS", "Ping" },
+    },
+})
+
+local MainTab = Window:CreateTab({ Name = "选择", Icon = "list" })
+local Buttons = MainTab:AddLeftGroupbox({ Name = "游戏脚本", Icon = "list" })
+Buttons:CreateButton({
+    Name = "传奇战场",
+    Callback = function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/dingzhi/refs/heads/main/%E4%BC%A0%E5%A5%87%E6%88%98%E5%9C%BA"))()
+        Window:Destroy()
+    end,
+})
+Buttons:CreateButton({
+    Name = "咒术击败战",
+    Callback = function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/dingzhi/refs/heads/main/%E5%92%92%E6%9C%AF%E5%87%BB%E8%B4%A5%E6%88%98"))()
+        Window:Destroy()
+    end,
+})
