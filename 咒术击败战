@@ -413,6 +413,10 @@ do
 	local dt = nil
 	local du = nil
 	local dv = nil
+	local ua = 2
+	local ub = 0
+	local uc = 0
+	local ud = {}
 	local function dw(dx)
 		local cn = workspace.CurrentCamera
 		if not cn then
@@ -442,6 +446,8 @@ do
 			dr = dz
 			ds = dz.Position
 			dt = dm.Position
+			ub = os.clock()
+			uc = 0
 		end
 	end
 	local function ea()
@@ -913,6 +919,29 @@ do
 		local gx = Instance.new("UICorner")
 		gx.CornerRadius = UDim.new(1, 0)
 		gx.Parent = dn
+		local uq = Instance.new("Frame")
+		uq.Name = "HoldRing"
+		uq.Size = UDim2.fromScale(1, 1)
+		uq.BackgroundTransparency = 1
+		uq.BorderSizePixel = 0
+		uq.ZIndex = 5
+		uq.Parent = dm
+		for i = 0, 19 do
+			local uo = -math.pi / 2 + i * math.pi * 2 / 20
+			local ur = Instance.new("Frame")
+			ur.Name = "HoldDash" .. i
+			ur.Size = UDim2.fromOffset(6, 2)
+			ur.AnchorPoint = Vector2.new(0.5, 0.5)
+			ur.Position = UDim2.fromOffset(27 + 25 * math.cos(uo), 27 + 25 * math.sin(uo))
+			ur.Rotation = math.deg(uo) + 90
+			ur.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			ur.BorderSizePixel = 0
+			ur.Visible = false
+			ur.ZIndex = 6
+			ur.Parent = uq
+			table.insert(ud, ur)
+		end
+
 		table.insert(bw.o, dm.InputBegan:Connect(dy))
 		table.insert(bw.o, dn.InputBegan:Connect(dy))
 		table.insert(bw.o, ui.InputChanged:Connect(function(dz)
@@ -921,7 +950,7 @@ do
 			end
 			if dz == dr or (dr and dr.UserInputType == Enum.UserInputType.MouseButton1 and dz.UserInputType == Enum.UserInputType.MouseMovement) then
 				local ak = dz.Position - ds
-				if ak.Magnitude > 6 and not dq then
+				if ak.Magnitude > 6 and not dq and os.clock() - ub >= ua then
 					dq = true
 					dw(true)
 				end
@@ -951,6 +980,18 @@ do
 				end
 			end
 		end))
+		table.insert(bw.o, rn.Heartbeat:Connect(function(bp)
+			if dp and dr then
+				uc = math.clamp((os.clock() - ub) / ua, 0, 1)
+			else
+				uc = math.max(uc - bp * 2.5, 0)
+			end
+			local un = math.floor(uc * #ud + 0.5)
+			for v = 1, #ud do
+				ud[v].Visible = v <= un
+			end
+		end))
+
 		local ha = workspace.CurrentCamera
 		if ha then
 			table.insert(bw.o, ha:GetPropertyChangedSignal("ViewportSize"):Connect(ea))
@@ -1055,6 +1096,10 @@ function hf.gt()
 	local ib = nil
 	local ic = 0
 	local id = true
+	local ua = 2
+	local ub = 0
+	local uc = 0
+	local ud = {}
 	local function ie(aw)
 		table.insert(o, aw)
 		return aw
@@ -1544,6 +1589,29 @@ function hf.gt()
 	local gx = Instance.new("UICorner")
 	gx.CornerRadius = UDim.new(1, 0)
 	gx.Parent = dn
+	local uq = Instance.new("Frame")
+	uq.Name = "HoldRing"
+	uq.Size = UDim2.fromScale(1, 1)
+	uq.BackgroundTransparency = 1
+	uq.BorderSizePixel = 0
+	uq.ZIndex = 5
+	uq.Parent = dm
+	for i = 0, 19 do
+		local uo = -math.pi / 2 + i * math.pi * 2 / 20
+		local ur = Instance.new("Frame")
+		ur.Name = "HoldDash" .. i
+		ur.Size = UDim2.fromOffset(6, 2)
+		ur.AnchorPoint = Vector2.new(0.5, 0.5)
+		ur.Position = UDim2.fromOffset(27 + 25 * math.cos(uo), 27 + 25 * math.sin(uo))
+		ur.Rotation = math.deg(uo) + 90
+		ur.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		ur.BorderSizePixel = 0
+		ur.Visible = false
+		ur.ZIndex = 6
+		ur.Parent = uq
+		table.insert(ud, ur)
+	end
+
 	local function jp()
 		if eb then
 			return
@@ -1570,6 +1638,8 @@ function hf.gt()
 			dr = dz
 			ds = dz.Position
 			dt = dm.Position
+			ub = os.clock()
+			uc = 0
 		end
 	end
 	ie(dm.InputBegan:Connect(dy))
@@ -1584,6 +1654,9 @@ function hf.gt()
 		local ak = dz.Position - ds
 		if not dq then
 			if ak.Magnitude <= 6 then
+				return
+			end
+			if os.clock() - ub < ua then
 				return
 			end
 			dq = true
@@ -1627,6 +1700,18 @@ function hf.gt()
 		local cv, cw = dc(jr.X.Scale * cp + jr.X.Offset, jr.Y.Scale * cq + jr.Y.Offset, 54, 54)
 		dm.Position = UDim2.fromOffset(cv, cw)
 	end))
+	ie(rn.Heartbeat:Connect(function(bp)
+		if dp and dr then
+			uc = math.clamp((os.clock() - ub) / ua, 0, 1)
+		else
+			uc = math.max(uc - bp * 2.5, 0)
+		end
+		local un = math.floor(uc * #ud + 0.5)
+		for v = 1, #ud do
+			ud[v].Visible = v <= un
+		end
+	end))
+
 	hf.bv = jp
 end
 
@@ -2432,6 +2517,9 @@ do
 			end)
 		end
 		local function pw(bh)
+			if bh.Name == "WeeklyGojo" then
+				return true
+			end
 			local zlo = string.lower(bh.Name)
 			if string.find(zlo, "boss", 1, true) then
 				return true
@@ -2607,6 +2695,265 @@ do
 	end
 end
 
+local qr = {}
+
+do
+	local ESPActive = false
+	local ESPConnections = {}
+	local ESPGeneration = 0
+	local tracked = {}
+
+	local function cleanupTarget(model)
+		local data = tracked[model]
+		if not data then return end
+		tracked[model] = nil
+		for _, conn in ipairs(data.conns) do
+			if conn.Connected then
+				conn:Disconnect()
+			end
+		end
+		if data.highlight and data.highlight.Parent then
+			data.highlight:Destroy()
+		end
+		if data.billboard and data.billboard.Parent then
+			data.billboard:Destroy()
+		end
+	end
+
+	local function setupTarget(model)
+		if not model:IsA("Model") then return end
+		if model == lp.Character or model.Name == lp.Name then return end
+		if tracked[model] then return end
+
+		local data = {
+			conns = {},
+			highlight = nil,
+			billboard = nil,
+			root = nil,
+			distLabel = nil,
+		}
+		tracked[model] = data
+
+		task.spawn(function()
+			local hum = model:FindFirstChildOfClass("Humanoid") or model:WaitForChild("Humanoid", 5)
+			local root = model:FindFirstChild("HumanoidRootPart") or model:WaitForChild("HumanoidRootPart", 5)
+			if not hum or not root or not model.Parent or tracked[model] ~= data then
+				cleanupTarget(model)
+				return
+			end
+
+			data.root = root
+
+			local isPlayer = pl:GetPlayerFromCharacter(model) ~= nil or pl[model.Name] ~= nil
+			local mainColor = isPlayer and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(0, 255, 0)
+			local hpTextColor = isPlayer and Color3.fromRGB(255, 95, 95) or Color3.fromRGB(95, 255, 95)
+
+			local head = model:FindFirstChild("Head") or model:WaitForChild("Head", 2)
+			local anchorPart = head or root
+			local worldOffset = head and Vector3.new(0, 2.5, 0) or Vector3.new(0, 4.5, 0)
+
+			local function mountHighlight()
+				if tracked[model] ~= data or not model.Parent then return end
+				for _, child in ipairs(model:GetChildren()) do
+					if child:IsA("Highlight") and child ~= data.highlight then
+						child.Enabled = false
+					end
+				end
+				if not data.highlight or data.highlight.Parent ~= model then
+					if data.highlight then
+						data.highlight:Destroy()
+					end
+					local hl = Instance.new("Highlight")
+					hl.Name = "CustomESP_Highlight"
+					hl.FillColor = mainColor
+					hl.OutlineColor = mainColor
+					hl.FillTransparency = 0.6
+					hl.OutlineTransparency = 0
+					hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+					hl.Adornee = model
+					hl.Enabled = true
+					hl.Parent = model
+					data.highlight = hl
+
+					table.insert(data.conns, hl.AncestryChanged:Connect(function(_, parent)
+						if tracked[model] == data and model.Parent and parent ~= model then
+							task.defer(mountHighlight)
+						end
+					end))
+
+					table.insert(data.conns, hl:GetPropertyChangedSignal("Enabled"):Connect(function()
+						if tracked[model] == data and model.Parent and not hl.Enabled then
+							hl.Enabled = true
+						end
+					end))
+				end
+			end
+
+			local healthLabel = nil
+			local function updateHealth()
+				if not healthLabel then return end
+				local maxHp = math.max(hum.MaxHealth, 1)
+				local pct = math.floor(math.clamp(hum.Health / maxHp, 0, 1) * 100 + 0.5)
+				healthLabel.Text = tostring(pct) .. "%"
+			end
+
+			local function mountBillboard()
+				if tracked[model] ~= data or not model.Parent or not anchorPart.Parent then return end
+				if data.billboard and data.billboard.Parent == anchorPart then return end
+				if data.billboard then
+					data.billboard:Destroy()
+				end
+
+				local bb = Instance.new("BillboardGui")
+				bb.Name = "CustomESP_Info"
+				bb.Adornee = anchorPart
+				bb.Size = UDim2.fromOffset(180, 66)
+				bb.StudsOffsetWorldSpace = worldOffset
+				bb.AlwaysOnTop = true
+				bb.ResetOnSpawn = false
+				bb.Parent = anchorPart
+
+				local distLbl = Instance.new("TextLabel")
+				distLbl.Name = "EntityDistance"
+				distLbl.Size = UDim2.new(1, 0, 0.30, 0)
+				distLbl.Position = UDim2.new(0, 0, 0, 0)
+				distLbl.BackgroundTransparency = 1
+				distLbl.Text = "0m"
+				distLbl.TextColor3 = Color3.fromRGB(210, 210, 210)
+				distLbl.TextStrokeTransparency = 0.3
+				distLbl.TextSize = 13
+				distLbl.Font = Enum.Font.Gotham
+				distLbl.Parent = bb
+
+				local nameLbl = Instance.new("TextLabel")
+				nameLbl.Name = "EntityName"
+				nameLbl.Size = UDim2.new(1, 0, 0.38, 0)
+				nameLbl.Position = UDim2.new(0, 0, 0.30, 0)
+				nameLbl.BackgroundTransparency = 1
+				nameLbl.Text = model.Name
+				nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+				nameLbl.TextStrokeTransparency = 0.3
+				nameLbl.TextSize = 16
+				nameLbl.Font = Enum.Font.GothamSemibold
+				nameLbl.Parent = bb
+
+				local hpLbl = Instance.new("TextLabel")
+				hpLbl.Name = "EntityHealth"
+				hpLbl.Size = UDim2.new(1, 0, 0.32, 0)
+				hpLbl.Position = UDim2.new(0, 0, 0.68, 0)
+				hpLbl.BackgroundTransparency = 1
+				hpLbl.TextColor3 = hpTextColor
+				hpLbl.TextStrokeTransparency = 0.3
+				hpLbl.TextSize = 14
+				hpLbl.Font = Enum.Font.GothamSemibold
+				hpLbl.Parent = bb
+
+				data.billboard = bb
+				data.distLabel = distLbl
+				healthLabel = hpLbl
+				updateHealth()
+
+				table.insert(data.conns, bb.AncestryChanged:Connect(function(_, parent)
+					if tracked[model] == data and model.Parent and anchorPart.Parent and parent ~= anchorPart then
+						task.defer(mountBillboard)
+					end
+				end))
+			end
+
+			mountHighlight()
+			mountBillboard()
+
+			table.insert(data.conns, model.ChildAdded:Connect(function(child)
+				if tracked[model] ~= data then return end
+				if child:IsA("Highlight") and child ~= data.highlight then
+					child.Enabled = false
+					table.insert(data.conns, child:GetPropertyChangedSignal("Enabled"):Connect(function()
+						if tracked[model] == data and child.Enabled then
+							child.Enabled = false
+						end
+					end))
+					task.defer(mountHighlight)
+				end
+			end))
+
+			table.insert(data.conns, hum:GetPropertyChangedSignal("Health"):Connect(updateHealth))
+			table.insert(data.conns, hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealth))
+		end)
+	end
+
+	local function StartESP()
+		if ESPActive then return end
+		ESPActive = true
+		ESPGeneration = ESPGeneration + 1
+		local gen = ESPGeneration
+		task.spawn(function()
+			local LivingFolder = workspace:WaitForChild("Living")
+			if not ESPActive or gen ~= ESPGeneration then return end
+
+			for _, child in ipairs(LivingFolder:GetChildren()) do
+				setupTarget(child)
+			end
+
+			table.insert(ESPConnections, LivingFolder.ChildAdded:Connect(function(child)
+				setupTarget(child)
+			end))
+
+			table.insert(ESPConnections, LivingFolder.ChildRemoved:Connect(function(child)
+				cleanupTarget(child)
+			end))
+
+			table.insert(ESPConnections, lp.CharacterAdded:Connect(function(char)
+				cleanupTarget(char)
+			end))
+
+			local lastDistUpdate = 0
+			table.insert(ESPConnections, rn.Heartbeat:Connect(function()
+				local now = os.clock()
+				if now - lastDistUpdate < 0.1 then return end
+				lastDistUpdate = now
+
+				local myChar = workspace:FindFirstChild("Living")
+				myChar = myChar and myChar:FindFirstChild(lp.Name) or lp.Character
+				local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+				if not myRoot then return end
+				local myPos = myRoot.Position
+
+				for _, data in pairs(tracked) do
+					if data.root and data.root.Parent and data.distLabel and data.distLabel.Parent then
+						local dist = math.floor((data.root.Position - myPos).Magnitude + 0.5)
+						data.distLabel.Text = tostring(dist) .. "m"
+					end
+				end
+			end))
+		end)
+	end
+
+	local function StopESP()
+		if not ESPActive then return end
+		ESPActive = false
+		ESPGeneration = ESPGeneration + 1
+		for _, conn in ipairs(ESPConnections) do
+			if conn.Connected then
+				conn:Disconnect()
+			end
+		end
+		for i = #ESPConnections, 1, -1 do
+			ESPConnections[i] = nil
+		end
+		for model in pairs(tracked) do
+			cleanupTarget(model)
+		end
+	end
+
+	function qr.mv(ae)
+		if ae then
+			StartESP()
+		else
+			StopESP()
+		end
+	end
+end
+
 local qk = mt:AddLeftGroupbox({ Name = "自动格挡", Icon = "shield" })
 
 qk:CreateToggle({
@@ -2737,6 +3084,15 @@ qm:CreateToggle({
 	Flag = "Invisibility",
 	Callback = function(ae)
 		mw.mv(ae)
+	end,
+})
+
+qm:CreateToggle({
+	Name = "透视",
+	CurrentValue = false,
+	Flag = "ESP",
+	Callback = function(ae)
+		qr.mv(ae)
 	end,
 })
 
