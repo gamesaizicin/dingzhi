@@ -2720,7 +2720,7 @@ ql:CreateToggle({
 	end,
 })
 
-local qm = mt:AddLeftGroupbox({ Name = "其他", Icon = "list" })
+local qm = mt:AddRightGroupbox({ Name = "其他", Icon = "list" })
 
 qm:CreateToggle({
 	Name = "自动QTE",
@@ -2777,12 +2777,3 @@ mn:CreateButton({
 
 st:CreateConfigManager({ Name = "Configs", Side = "Left" })
 st:CreateThemeManager({ Name = "Themes", Side = "Right" })
-
-wd:LoadAutoload()
-
-lb:Notify({
-	Title = sn,
-	Content = "Loaded successfully.",
-	Type = "Success",
-	Duration = 3,
-})
