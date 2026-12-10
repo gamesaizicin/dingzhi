@@ -2327,6 +2327,246 @@ do
 		end
 	end
 end
+local CONFIG = {
+	ToggleDelay = 0.12,
+	MinDelay = 0.06,
+	MaxDelay = 0.45,
+	MinInterval = 0.3,
+	OffDelay = 0.7,
+	ScaleByAttack = true,
+}
+
+local controller = require(rs.Client.Features.Ability.AbilityController)
+local weaponController = require(rs.Client.Features.Weapon.WeaponController)
+
+local enabled = false
+local hookInstalled = false
+local attackBeginFunction = nil
+local originalAttackBegin = nil
+local keybindHandler = nil
+local handlerSearched = false
+local activationMode = "name"
+local modeVerified = false
+local lastAttempt = 0
+
+local function searchKeybindHandler()
+	if handlerSearched then
+		return keybindHandler
+	end
+	handlerSearched = true
+	for _, value in pairs(getgc(true)) do
+		if type(value) == "function" then
+			local ok, info = pcall(debug.getinfo, value)
+			if ok and info and info.source and string.find(tostring(info.source), "AbilityController", 1, true) then
+				local okConsts, consts = pcall(getconstants, value)
+				if okConsts and type(consts) == "table" then
+					local hasBegin = false
+					local hasEnergy = false
+					for _, constant in pairs(consts) do
+						if constant == "Enum.UserInputState.Begin" then
+							hasBegin = true
+						elseif constant == "CursedEnergy" then
+							hasEnergy = true
+						end
+					end
+					if hasBegin and hasEnergy then
+						keybindHandler = value
+						return value
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function searchAttackBeginFunction()
+	for _, value in pairs(getgc(true)) do
+		if type(value) == "function" and not iscclosure(value) then
+			local ok, info = pcall(debug.getinfo, value)
+			if ok and info and info.source and string.find(tostring(info.source), "WeaponController", 1, true) then
+				local okConsts, consts = pcall(getconstants, value)
+				local hasSignal = false
+				if okConsts and type(consts) == "table" then
+					for _, constant in pairs(consts) do
+						if constant == "M1Signal" then
+							hasSignal = true
+						end
+					end
+				end
+				if hasSignal then
+					local okUps, ups = pcall(getupvalues, value)
+					if okUps and type(ups) == "table" then
+						for _, upvalue in ipairs(ups) do
+							if upvalue == weaponController then
+								return value
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function callByName()
+	return pcall(controller.ActivateAbility, controller, "CursedEnergy")
+end
+
+local function callByHandler()
+	local handler = searchKeybindHandler()
+	if not handler then
+		return false
+	end
+	return pcall(handler, Enum.UserInputState.Begin, Enum.UserInputState.Begin)
+end
+
+local function toggleEnergy()
+	if activationMode == "handler" then
+		if callByHandler() then
+			return true
+		end
+		return callByName()
+	end
+	if callByName() then
+		return true
+	end
+	return callByHandler()
+end
+
+local function resetEnergy()
+	if not enabled then
+		return
+	end
+	local character = lp.Character
+	if not character then
+		return
+	end
+	if character:GetAttribute("Energy") then
+		toggleEnergy()
+	end
+end
+
+local function attemptToggle()
+	if not enabled then
+		return
+	end
+	local character = lp.Character
+	if not character then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if character:GetAttribute("Energy") then
+		toggleEnergy()
+		return
+	end
+	toggleEnergy()
+	task.delay(0.3, function()
+		if not enabled then
+			return
+		end
+		local current = lp.Character
+		if not current then
+			return
+		end
+		if current:GetAttribute("Energy") then
+			modeVerified = true
+			task.delay(math.max(0, CONFIG.OffDelay - 0.3), resetEnergy)
+		elseif not modeVerified then
+			if activationMode == "name" then
+				activationMode = "handler"
+				handlerSearched = false
+			end
+		end
+	end)
+end
+
+local function computeDelay(attackIndex)
+	local delay = CONFIG.ToggleDelay
+	if CONFIG.ScaleByAttack then
+		local ok, scaled = pcall(function()
+			local data = weaponController.WeaponData
+			if type(data) ~= "table" then
+				return nil
+			end
+			local animations = data.Animations
+			local lengths = data.AnimationLengths
+			if type(animations) ~= "table" or type(lengths) ~= "table" then
+				return nil
+			end
+			local list = animations.lightAttack
+			if type(list) ~= "table" then
+				return nil
+			end
+			local index = attackIndex
+			if type(index) ~= "number" then
+				return nil
+			end
+			local currentId = list[index]
+			local baseId = list[1]
+			if not currentId or not baseId then
+				return nil
+			end
+			local currentLength = lengths[currentId]
+			local baseLength = lengths[baseId]
+			if type(currentLength) ~= "number" or type(baseLength) ~= "number" or baseLength <= 0 then
+				return nil
+			end
+			return CONFIG.ToggleDelay * (currentLength / baseLength)
+		end)
+		if ok and type(scaled) == "number" then
+			delay = scaled
+		end
+	end
+	return math.clamp(delay, CONFIG.MinDelay, CONFIG.MaxDelay)
+end
+
+local function onAttackBegin(attackIndex)
+	if not enabled then
+		return
+	end
+	local now = os.clock()
+	if now - lastAttempt < CONFIG.MinInterval then
+		return
+	end
+	lastAttempt = now
+	task.spawn(function()
+		task.delay(computeDelay(attackIndex), attemptToggle)
+	end)
+end
+
+local function ensureHook()
+	if hookInstalled then
+		return true
+	end
+	if not attackBeginFunction then
+		attackBeginFunction = searchAttackBeginFunction()
+	end
+	if not attackBeginFunction then
+		return false
+	end
+	local hookWrapper = newcclosure(function(...)
+		local args = table.pack(...)
+		local attackIndex = weaponController.AttackIndex
+		local results = table.pack(originalAttackBegin(table.unpack(args, 1, args.n)))
+		if enabled then
+			pcall(onAttackBegin, attackIndex)
+		end
+		return table.unpack(results, 1, results.n)
+	end)
+	local ok = pcall(function()
+		originalAttackBegin = hookfunction(attackBeginFunction, hookWrapper)
+	end)
+	if not ok or type(originalAttackBegin) ~= "function" then
+		return false
+	end
+	hookInstalled = true
+	return true
+end
 
 local oi = { f = false, al = 5 }
 
@@ -2360,11 +2600,16 @@ do
 		local ow = false
 		local jo, ox, gi
 		local oy = "-"
+		local qj_cache = {}
+		local qk_lastScan = 0
+		local qm_scanInterval = 0.25
+
 		local function oz(pa, en)
 			local aw = pa:Connect(en)
 			table.insert(ou, aw)
 			return aw
 		end
+
 		local function pb()
 			local ai = lp.Character
 			if not ai or not ai.Parent then
@@ -2377,6 +2622,7 @@ do
 			end
 			return ai, bj, ag
 		end
+
 		local function pc()
 			if not ow then
 				return
@@ -2388,6 +2634,7 @@ do
 				bj.AutoRotate = true
 			end
 		end
+
 		local function pd()
 			if ov then
 				return
@@ -2397,6 +2644,7 @@ do
 				ip.Attack.send({ pe = true })
 			end)
 		end
+
 		local function pf()
 			if not ov then
 				return
@@ -2406,6 +2654,7 @@ do
 				ip.Attack.send({ pe = false })
 			end)
 		end
+
 		local pg = {}
 		local function ph(bp)
 			if pg[bp] then
@@ -2418,6 +2667,7 @@ do
 			end
 			return nil
 		end
+
 		local function pi(bp)
 			local nv = ph(bp)
 			local pj, pk = bp, 1
@@ -2443,6 +2693,7 @@ do
 			end
 			return not po
 		end
+
 		local function pp()
 			local be = {}
 			local pq = hc.CurrentHotbar
@@ -2456,6 +2707,7 @@ do
 			end
 			return be
 		end
+
 		local function ps(lo, bp)
 			if ov then
 				pf()
@@ -2483,6 +2735,7 @@ do
 			end
 			return true
 		end
+
 		local function pu()
 			local ai, bj = pb()
 			if not ai or not bj then
@@ -2516,6 +2769,7 @@ do
 				})
 			end)
 		end
+
 		local function pw(bh)
 			if bh.Name == "WeeklyGojo" then
 				return true
@@ -2541,37 +2795,73 @@ do
 			end
 			return false
 		end
-		local function qa()
+
+		local function qn(bh, ai)
+			if not bh:IsA("Model") or bh == ai or pl[bh.Name] then
+				return nil, nil
+			end
+			if ai and bh:IsDescendantOf(ai) then
+				return nil, nil
+			end
+			local cached = qj_cache[bh]
+			local bj, bi
+			if cached and cached.bj and cached.bj.Parent and cached.bi and cached.bi.Parent then
+				bj, bi = cached.bj, cached.bi
+			else
+				bj = bh:FindFirstChildOfClass("Humanoid")
+				bi = bh:FindFirstChild("HumanoidRootPart") or bh.PrimaryPart
+				if bj and bi then
+					qj_cache[bh] = { bj = bj, bi = bi }
+				end
+			end
+			if bj and bi and bj.Health > 0 then
+				return bj, bi
+			end
+			return nil, nil
+		end
+
+		local function qa(force)
+			local now = os.clock()
+			if not force and (now - qk_lastScan) < qm_scanInterval and jo and ox and gi and ox.Health > 0 and gi.Parent then
+				return
+			end
+			qk_lastScan = now
 			jo, ox, gi = nil, nil, nil
 			local ai = lp.Character
 			local ag = ai and ai:FindFirstChild("HumanoidRootPart")
-			local bd = workspace:FindFirstChild("Living")
-			if not bd then
-				return
-			end
-			local bf, qb = nil, nil
-			for v, bh in ipairs(bd:GetChildren()) do
-				if bh:IsA("Model") and bh ~= ai and not pl[bh.Name] then
-					local bj = bh:FindFirstChildOfClass("Humanoid")
-					local bi = bh:FindFirstChild("HumanoidRootPart") or bh.PrimaryPart
-					if bj and bi and bj.Health > 0 then
-						local al = ag and (bi.Position - ag.Position).Magnitude or 0
-						local qc = al
-						if ok.oq and pw(bh) then
-							qc = qc - 1000000
-						end
-						if not qb or qc < qb then
-							bf, qb = bh, qc
-						end
+			local bf, qb, qh_hum, qh_root = nil, nil, nil, nil
+			for v, bh in ipairs(workspace:GetDescendants()) do
+				local bj, bi = qn(bh, ai)
+				if bj and bi then
+					local al = ag and (bi.Position - ag.Position).Magnitude or 0
+					local qc = al
+					if ok.oq and pw(bh) then
+						qc = qc - 1000000
+					end
+					if not qb or qc < qb then
+						bf, qb, qh_hum, qh_root = bh, qc, bj, bi
 					end
 				end
 			end
 			if bf then
 				jo = bf
-				ox = bf:FindFirstChildOfClass("Humanoid")
-				gi = bf:FindFirstChild("HumanoidRootPart") or bf.PrimaryPart
+				ox = qh_hum
+				gi = qh_root
 			end
 		end
+
+		local function qo(bj, bi)
+			local footY = bi.Position.Y
+			local hipHeight = bj and bj.HipHeight or 0
+			if hipHeight > 0 then
+				footY = bi.Position.Y - hipHeight - 1.5
+			else
+				local halfY = bi.Size.Y * 0.5
+				footY = bi.Position.Y - halfY - 1.5
+			end
+			return Vector3.new(bi.Position.X, footY, bi.Position.Z)
+		end
+
 		local function qd(ag, fk)
 			local fl = (fk - ag.Position) * Vector3.new(1, 0, 1)
 			if fl.Magnitude < 0.05 then
@@ -2583,34 +2873,29 @@ do
 				ag.CFrame = qf
 			end
 		end
-		oz(rn.RenderStepped, function()
+
+		oz(rn.Heartbeat, function()
 			if not ok.ol then
 				pc()
 				return
 			end
 			local ai, bj, ag = pb()
 			local bi = gi
-			if not ai or not bj or not ag or not bi or not bi.Parent then
+			if not ai or not bj or not ag or not bi or not bi.Parent or not ox or ox.Health <= 0 then
 				pc()
 				return
 			end
-			local fk = bi.Position
-			local fl = (ag.Position - fk) * Vector3.new(1, 0, 1)
-			if fl.Magnitude < 0.01 then
-				fl = Vector3.new(0, 0, 1)
-			end
-			local fs = fl.Unit
 			if ok.om then
-				local qf = fk + fs * ok.al
-				qf = Vector3.new(qf.X, fk.Y, qf.Z)
-				if (ag.Position - qf).Magnitude > 0.7 then
-					ag.CFrame = CFrame.lookAt(qf, Vector3.new(fk.X, qf.Y, fk.Z))
-					ag.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-				elseif ok.on then
-					qd(ag, fk)
+				local footPos = qo(ox, bi)
+				local targetCFrame = CFrame.lookAt(footPos, Vector3.new(bi.Position.X, footPos.Y, bi.Position.Z))
+				ag.CFrame = targetCFrame
+				ag.AssemblyLinearVelocity = Vector3.zero
+				ag.AssemblyAngularVelocity = Vector3.zero
+				if ok.on then
+					qd(ag, bi.Position)
 				end
 			elseif ok.on then
-				qd(ag, fk)
+				qd(ag, bi.Position)
 			end
 			if ok.on then
 				bj.AutoRotate = false
@@ -2619,13 +2904,22 @@ do
 				pc()
 			end
 		end)
+
 		oz(lp.CharacterAdded, function()
 			pf()
 			ov = false
 			pc()
 			table.clear(pg)
+			table.clear(qj_cache)
 			jo, ox, gi = nil, nil, nil
 		end)
+
+		oz(workspace.DescendantRemoving, function(obj)
+			if qj_cache[obj] then
+				qj_cache[obj] = nil
+			end
+		end)
+
 		task.spawn(function()
 			while true do
 				local cj = pcall(function()
@@ -2644,7 +2938,10 @@ do
 						task.wait(0.15)
 						return
 					end
-					qa()
+					qa(false)
+					if not (jo and ox and gi and ox.Health > 0 and gi.Parent) then
+						qa(true)
+					end
 					if not (jo and ox and gi and ox.Health > 0 and gi.Parent) then
 						if ov then
 							pf()
@@ -2679,13 +2976,17 @@ do
 				task.wait(0.02)
 			end
 		end)
+
 		oi.mv = function(ae)
 			ok.ol = ae
 			if not ae then
 				pf()
 				pc()
+			else
+				qk_lastScan = 0
 			end
 		end
+
 		oi.qj = function(ae)
 			ok.al = ae
 		end
@@ -2695,6 +2996,7 @@ do
 	end
 end
 
+
 local qr = {}
 
 do
@@ -2703,10 +3005,56 @@ do
 	local ESPGeneration = 0
 	local tracked = {}
 
-	local function cleanupTarget(model)
-		local data = tracked[model]
+	local function getLivingFolder()
+		return workspace:FindFirstChild("Living")
+	end
+
+	local function isLocalPlayerEntity(obj)
+		if not obj then return false end
+		if obj == lp.Character or obj.Name == lp.Name then
+			return true
+		end
+		local livingFolder = getLivingFolder()
+		local livingChar = livingFolder and livingFolder:FindFirstChild(lp.Name)
+		if livingChar and obj == livingChar then
+			return true
+		end
+		if obj:IsA("Model") then
+			local owner = pl:GetPlayerFromCharacter(obj)
+			if owner and owner == lp then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function findFallbackPart(target)
+		if target:IsA("BasePart") then
+			return target
+		end
+		if target:IsA("Model") then
+			if target.PrimaryPart and target.PrimaryPart:IsA("BasePart") then
+				return target.PrimaryPart
+			end
+			for _, name in ipairs({ "HumanoidRootPart", "UpperTorso", "Torso", "Head" }) do
+				local p = target:FindFirstChild(name)
+				if p and p:IsA("BasePart") then
+					return p
+				end
+			end
+		end
+		for _, d in ipairs(target:GetDescendants()) do
+			if d:IsA("BasePart") then
+				return d
+			end
+		end
+		return nil
+	end
+
+	local function cleanupTarget(target)
+		local data = tracked[target]
 		if not data then return end
-		tracked[model] = nil
+		tracked[target] = nil
 		for _, conn in ipairs(data.conns) do
 			if conn.Connected then
 				conn:Disconnect()
@@ -2720,10 +3068,12 @@ do
 		end
 	end
 
-	local function setupTarget(model)
-		if not model:IsA("Model") then return end
-		if model == lp.Character or model.Name == lp.Name then return end
-		if tracked[model] then return end
+	local function setupTarget(target)
+		local livingFolder = getLivingFolder()
+		if not livingFolder or not target or not target.Parent or target.Parent ~= livingFolder then return end
+		if not (target:IsA("Model") or target:IsA("Folder") or target:IsA("BasePart")) then return end
+		if isLocalPlayerEntity(target) then return end
+		if tracked[target] then return end
 
 		local data = {
 			conns = {},
@@ -2732,34 +3082,42 @@ do
 			root = nil,
 			distLabel = nil,
 		}
-		tracked[model] = data
+		tracked[target] = data
 
 		task.spawn(function()
-			local hum = model:FindFirstChildOfClass("Humanoid") or model:WaitForChild("Humanoid", 5)
-			local root = model:FindFirstChild("HumanoidRootPart") or model:WaitForChild("HumanoidRootPart", 5)
-			if not hum or not root or not model.Parent or tracked[model] ~= data then
-				cleanupTarget(model)
+			local hum = target:IsA("Model") and (target:FindFirstChildOfClass("Humanoid") or target:WaitForChild("Humanoid", 2)) or nil
+			local root = findFallbackPart(target)
+			if not root and target:IsA("Model") then
+				root = target:WaitForChild("HumanoidRootPart", 2) or findFallbackPart(target)
+			end
+			local currentLiving = getLivingFolder()
+			if not root or not target.Parent or not currentLiving or target.Parent ~= currentLiving or tracked[target] ~= data then
+				cleanupTarget(target)
 				return
 			end
 
 			data.root = root
 
-			local isPlayer = pl:GetPlayerFromCharacter(model) ~= nil or pl[model.Name] ~= nil
+			local isPlayer = target:IsA("Model") and (pl:GetPlayerFromCharacter(target) ~= nil or pl:FindFirstChild(target.Name) ~= nil)
 			local mainColor = isPlayer and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(0, 255, 0)
 			local hpTextColor = isPlayer and Color3.fromRGB(255, 95, 95) or Color3.fromRGB(95, 255, 95)
 
-			local head = model:FindFirstChild("Head") or model:WaitForChild("Head", 2)
-			local anchorPart = head or root
-			local worldOffset = head and Vector3.new(0, 2.5, 0) or Vector3.new(0, 4.5, 0)
+			local head = target:IsA("Model") and target:FindFirstChild("Head") or nil
+			local anchorPart = (head and head:IsA("BasePart") and head) or root
+			local worldOffset = (head and head:IsA("BasePart")) and Vector3.new(0, 2.5, 0) or Vector3.new(0, 4.5, 0)
+			local hlParent = target:IsA("Model") and target or root
 
 			local function mountHighlight()
-				if tracked[model] ~= data or not model.Parent then return end
-				for _, child in ipairs(model:GetChildren()) do
-					if child:IsA("Highlight") and child ~= data.highlight then
-						child.Enabled = false
+				local lf = getLivingFolder()
+				if tracked[target] ~= data or not target.Parent or not lf or target.Parent ~= lf or not hlParent.Parent then return end
+				if hlParent:IsA("Model") then
+					for _, child in ipairs(hlParent:GetChildren()) do
+						if child:IsA("Highlight") and child ~= data.highlight then
+							child.Enabled = false
+						end
 					end
 				end
-				if not data.highlight or data.highlight.Parent ~= model then
+				if not data.highlight or data.highlight.Parent ~= hlParent then
 					if data.highlight then
 						data.highlight:Destroy()
 					end
@@ -2770,19 +3128,19 @@ do
 					hl.FillTransparency = 0.6
 					hl.OutlineTransparency = 0
 					hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-					hl.Adornee = model
+					hl.Adornee = target:IsA("Model") and target or root
 					hl.Enabled = true
-					hl.Parent = model
+					hl.Parent = hlParent
 					data.highlight = hl
 
 					table.insert(data.conns, hl.AncestryChanged:Connect(function(_, parent)
-						if tracked[model] == data and model.Parent and parent ~= model then
+						if tracked[target] == data and target.Parent and parent ~= hlParent then
 							task.defer(mountHighlight)
 						end
 					end))
 
 					table.insert(data.conns, hl:GetPropertyChangedSignal("Enabled"):Connect(function()
-						if tracked[model] == data and model.Parent and not hl.Enabled then
+						if tracked[target] == data and target.Parent and not hl.Enabled then
 							hl.Enabled = true
 						end
 					end))
@@ -2792,14 +3150,25 @@ do
 			local healthLabel = nil
 			local function updateHealth()
 				if not healthLabel then return end
-				local maxHp = math.max(hum.MaxHealth, 1)
-				local pct = math.floor(math.clamp(hum.Health / maxHp, 0, 1) * 100 + 0.5)
-				healthLabel.Text = tostring(pct) .. "%"
+				if hum then
+					local maxHp = math.max(hum.MaxHealth, 1)
+					local pct = math.floor(math.clamp(hum.Health / maxHp, 0, 1) * 100 + 0.5)
+					healthLabel.Text = tostring(pct) .. "%"
+				else
+					healthLabel.Text = "N/A"
+				end
+			end
+
+			local function getBbParent()
+				local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+				return pg or anchorPart
 			end
 
 			local function mountBillboard()
-				if tracked[model] ~= data or not model.Parent or not anchorPart.Parent then return end
-				if data.billboard and data.billboard.Parent == anchorPart then return end
+				local lf = getLivingFolder()
+				if tracked[target] ~= data or not target.Parent or not lf or target.Parent ~= lf or not anchorPart.Parent then return end
+				local bbParent = getBbParent()
+				if data.billboard and data.billboard.Parent == bbParent and data.billboard.Adornee == anchorPart then return end
 				if data.billboard then
 					data.billboard:Destroy()
 				end
@@ -2811,7 +3180,7 @@ do
 				bb.StudsOffsetWorldSpace = worldOffset
 				bb.AlwaysOnTop = true
 				bb.ResetOnSpawn = false
-				bb.Parent = anchorPart
+				bb.Parent = bbParent
 
 				local distLbl = Instance.new("TextLabel")
 				distLbl.Name = "EntityDistance"
@@ -2830,7 +3199,7 @@ do
 				nameLbl.Size = UDim2.new(1, 0, 0.38, 0)
 				nameLbl.Position = UDim2.new(0, 0, 0.30, 0)
 				nameLbl.BackgroundTransparency = 1
-				nameLbl.Text = model.Name
+				nameLbl.Text = target.Name
 				nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 				nameLbl.TextStrokeTransparency = 0.3
 				nameLbl.TextSize = 16
@@ -2854,7 +3223,7 @@ do
 				updateHealth()
 
 				table.insert(data.conns, bb.AncestryChanged:Connect(function(_, parent)
-					if tracked[model] == data and model.Parent and anchorPart.Parent and parent ~= anchorPart then
+					if tracked[target] == data and target.Parent and anchorPart.Parent and parent ~= getBbParent() then
 						task.defer(mountBillboard)
 					end
 				end))
@@ -2863,21 +3232,59 @@ do
 			mountHighlight()
 			mountBillboard()
 
-			table.insert(data.conns, model.ChildAdded:Connect(function(child)
-				if tracked[model] ~= data then return end
+			table.insert(data.conns, target.ChildAdded:Connect(function(child)
+				if tracked[target] ~= data then return end
 				if child:IsA("Highlight") and child ~= data.highlight then
 					child.Enabled = false
 					table.insert(data.conns, child:GetPropertyChangedSignal("Enabled"):Connect(function()
-						if tracked[model] == data and child.Enabled then
+						if tracked[target] == data and child.Enabled then
 							child.Enabled = false
 						end
 					end))
 					task.defer(mountHighlight)
+				elseif child:IsA("Humanoid") and child ~= hum then
+					cleanupTarget(target)
+					task.defer(setupTarget, target)
+				elseif child.Name == "HumanoidRootPart" and child:IsA("BasePart") and child ~= root then
+					cleanupTarget(target)
+					task.defer(setupTarget, target)
+				elseif child.Name == "Head" and child:IsA("BasePart") and child ~= head then
+					cleanupTarget(target)
+					task.defer(setupTarget, target)
+				elseif child:IsA("BasePart") and not root.Parent then
+					cleanupTarget(target)
+					task.defer(setupTarget, target)
 				end
 			end))
 
-			table.insert(data.conns, hum:GetPropertyChangedSignal("Health"):Connect(updateHealth))
-			table.insert(data.conns, hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealth))
+			if hum then
+				table.insert(data.conns, hum.Died:Connect(function()
+					task.delay(0.1, function()
+						local lf = getLivingFolder()
+						if ESPActive and target and lf and target.Parent == lf and not isLocalPlayerEntity(target) then
+							local newHum = target:FindFirstChildOfClass("Humanoid")
+							if newHum and newHum ~= hum and newHum.Health > 0 then
+								cleanupTarget(target)
+								setupTarget(target)
+							else
+								mountHighlight()
+								mountBillboard()
+							end
+						end
+					end)
+				end))
+
+				table.insert(data.conns, hum.AncestryChanged:Connect(function(_, parent)
+					local lf = getLivingFolder()
+					if tracked[target] == data and lf and target.Parent == lf and not parent then
+						cleanupTarget(target)
+						task.defer(setupTarget, target)
+					end
+				end))
+
+				table.insert(data.conns, hum:GetPropertyChangedSignal("Health"):Connect(updateHealth))
+				table.insert(data.conns, hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealth))
+			end
 		end)
 	end
 
@@ -2895,7 +3302,15 @@ do
 			end
 
 			table.insert(ESPConnections, LivingFolder.ChildAdded:Connect(function(child)
-				setupTarget(child)
+				task.defer(function()
+					local lf = getLivingFolder()
+					if ESPActive and gen == ESPGeneration and child and lf and child.Parent == lf then
+						if tracked[child] then
+							cleanupTarget(child)
+						end
+						setupTarget(child)
+					end
+				end)
 			end))
 
 			table.insert(ESPConnections, LivingFolder.ChildRemoved:Connect(function(child)
@@ -2904,22 +3319,77 @@ do
 
 			table.insert(ESPConnections, lp.CharacterAdded:Connect(function(char)
 				cleanupTarget(char)
+				local lf = getLivingFolder()
+				local livingChar = lf and lf:FindFirstChild(lp.Name)
+				if livingChar then
+					cleanupTarget(livingChar)
+				end
 			end))
 
+			table.insert(ESPConnections, pl.PlayerAdded:Connect(function(plr)
+				if plr ~= lp then
+					local lf = getLivingFolder()
+					local livingPlr = lf and lf:FindFirstChild(plr.Name)
+					if livingPlr then
+						cleanupTarget(livingPlr)
+						setupTarget(livingPlr)
+					end
+					table.insert(ESPConnections, plr.CharacterAdded:Connect(function(char)
+						task.defer(function()
+							local lfNow = getLivingFolder()
+							local targetModel = (lfNow and lfNow:FindFirstChild(plr.Name)) or char
+							if targetModel and lfNow and targetModel.Parent == lfNow then
+								cleanupTarget(targetModel)
+								setupTarget(targetModel)
+							end
+						end)
+					end))
+				end
+			end))
+
+			for _, plr in ipairs(pl:GetPlayers()) do
+				if plr ~= lp then
+					table.insert(ESPConnections, plr.CharacterAdded:Connect(function(char)
+						task.defer(function()
+							local lfNow = getLivingFolder()
+							local targetModel = (lfNow and lfNow:FindFirstChild(plr.Name)) or char
+							if targetModel and lfNow and targetModel.Parent == lfNow then
+								cleanupTarget(targetModel)
+								setupTarget(targetModel)
+							end
+						end)
+					end))
+				end
+			end
+
 			local lastDistUpdate = 0
+			local lastRescan = 0
 			table.insert(ESPConnections, rn.Heartbeat:Connect(function()
 				local now = os.clock()
+				if now - lastRescan >= 1 then
+					lastRescan = now
+					local lfScan = getLivingFolder()
+					if lfScan then
+						for _, child in ipairs(lfScan:GetChildren()) do
+							if not tracked[child] and not isLocalPlayerEntity(child) then
+								setupTarget(child)
+							end
+						end
+					end
+				end
 				if now - lastDistUpdate < 0.1 then return end
 				lastDistUpdate = now
 
-				local myChar = workspace:FindFirstChild("Living")
-				myChar = myChar and myChar:FindFirstChild(lp.Name) or lp.Character
+				local lf = getLivingFolder()
+				local myChar = (lf and lf:FindFirstChild(lp.Name)) or lp.Character
 				local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 				if not myRoot then return end
 				local myPos = myRoot.Position
 
-				for _, data in pairs(tracked) do
-					if data.root and data.root.Parent and data.distLabel and data.distLabel.Parent then
+				for target, data in pairs(tracked) do
+					if not target or not target.Parent or not lf or target.Parent ~= lf or isLocalPlayerEntity(target) then
+						cleanupTarget(target)
+					elseif data.root and data.root.Parent and data.distLabel and data.distLabel.Parent then
 						local dist = math.floor((data.root.Position - myPos).Magnitude + 0.5)
 						data.distLabel.Text = tostring(dist) .. "m"
 					end
@@ -2940,8 +3410,8 @@ do
 		for i = #ESPConnections, 1, -1 do
 			ESPConnections[i] = nil
 		end
-		for model in pairs(tracked) do
-			cleanupTarget(model)
+		for target in pairs(tracked) do
+			cleanupTarget(target)
 		end
 	end
 
@@ -2953,6 +3423,7 @@ do
 		end
 	end
 end
+
 
 local qk = mt:AddLeftGroupbox({ Name = "自动格挡", Icon = "shield" })
 
@@ -3017,6 +3488,18 @@ qk:CreateSlider({
 	Callback = function(ae)
 		e.k = ae
 	end,
+})
+
+qk:CreateToggle({
+	Name = "自动黑闪",
+	CurrentValue = false,
+	Flag = "Autoblackflash",
+	Callback = function(ae)
+		enabled = ae
+		if enabled then
+			ensureHook()
+		end
+	end
 })
 
 qk:CreateToggle({
