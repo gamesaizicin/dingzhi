@@ -1,0 +1,2498 @@
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+local SCRIPT_NAME = "降级"
+local SCRIPT_VERSION = "idk"
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/-ui/refs/heads/main/2"))()
+local Window
+
+Library:SetDefaultTheme("Rose")
+
+Window = Library:CreateWindow({
+    Name = SCRIPT_NAME,
+    LoadingSubtitle = SCRIPT_VERSION,
+    ToggleUIKeybind = "RightControl",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "233333",
+        FileName = "rust",
+    },
+    ToggleButton = { Platform = "Mobile" },
+    Home = {
+        Title = "Welcome to " .. SCRIPT_NAME .. "!",
+        Tier = SCRIPT_VERSION,
+        Stats = { "Players", "Session", "FPS", "Ping" },
+    },
+})
+
+local MainTab = Window:CreateTab({ Name = "主要功能", Icon = "house" })
+local SettingsTab = Window:CreateTab({ Name = "Settings", Icon = "settings" })
+local rage = MainTab:AddRightGroupbox({ Name = "暴力类", Icon = "hand-fist" })
+local silentaim = MainTab:AddRightGroupbox({ Name = "子追类", Icon = "crosshair" })
+local auto = MainTab:AddLeftGroupbox({ Name = "自动类", Icon = "zap" })
+local esp = MainTab:AddLeftGroupbox({ Name = "透视类", Icon = "eye" })
+local author = MainTab:AddLeftGroupbox({ Name = "其他", Icon = "list" })
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local localPlayer = Players.LocalPlayer
+
+local targetMode = "玩家"
+
+local function normalizeTargetOption(option)
+	if type(option) == "table" then
+		return option[1] or "玩家"
+	end
+	return option or "玩家"
+end
+
+local CONFIG = {
+	HitRate = 0.1,
+	AuraRate = 0.01,
+	HitArgA = 89,
+	HitArgB = 1,
+	FireArgA = 1,
+	FireArgB = 0,
+	MaxDistance = 500,
+	AuraRadius = 20,
+	SwingExtra = true,
+	WallCheck = true,
+	LeadTarget = true,
+	ArrowSpeed = 120,
+	HitDelayMin = 0.03,
+	HitDelayMax = 0.9,
+	HitRetries = 6,
+	HitRetryGap = 0.05,
+	TargetOrder = { "Players", "Animals" },
+	Visualize = true,
+	VisualizeRequireScreen = true,
+}
+
+local ragebotEnabled = false
+local auraEnabled = false
+local ext = {
+	beamVisual = false,
+	hitSound = false,
+}
+
+local guiParents = {}
+local okGui, hui = pcall(function()
+	if gethui then return gethui() end
+	return nil
+end)
+if okGui and hui then
+	table.insert(guiParents, hui)
+end
+local okCore, core = pcall(function()
+	return game:GetService("CoreGui")
+end)
+if okCore and core then
+	table.insert(guiParents, core)
+end
+local playerGui = localPlayer:FindFirstChild("PlayerGui")
+if playerGui then
+	table.insert(guiParents, playerGui)
+end
+for _, parent in ipairs(guiParents) do
+	for _, child in ipairs(parent:GetChildren()) do
+		if child.Name == "RagebotClusterVisual" then
+			pcall(function()
+				child:Destroy()
+			end)
+		end
+	end
+end
+
+local guiParent = guiParents[1] or localPlayer:WaitForChild("PlayerGui")
+
+local running = true
+local heartbeat
+local headCache = setmetatable({}, { __mode = "k" })
+local bodyCache = setmetatable({}, { __mode = "k" })
+local pendingHits = {}
+
+local function waitChild(parent, name, timeout)
+	if not parent then return nil end
+	local existing = parent:FindFirstChild(name)
+	if existing then return existing end
+	local ok, result = pcall(function()
+		return parent:WaitForChild(name, timeout or 10)
+	end)
+	if ok then return result end
+	return nil
+end
+
+local function getTimestamp()
+	local ok, serverTime = pcall(function()
+		return workspace:GetServerTimeNow()
+	end)
+	if ok and type(serverTime) == "number" then
+		return serverTime
+	end
+	return os.time()
+end
+
+local HIT_SETS = {
+	{ folder = "BowRemotes", name = "Hit", shape = "bow" },
+	{ folder = "FirearmsRemotes", name = "Hit", shape = "part" },
+}
+
+local FIRE_SETS = {
+	{ folder = "BowRemotes", name = "Fire", shape = "bow" },
+	{ folder = "FirearmsRemotes", name = "Fire", shape = "firearm" },
+	{ folder = "DoubleBarrelRemotes", name = "Fire", shape = "firearm" },
+	{ folder = "PipePistolRemotes", name = "Fire", shape = "firearm" },
+}
+
+local hitRemotes = {}
+for _, entry in ipairs(HIT_SETS) do
+	local folder = waitChild(ReplicatedStorage, entry.folder, 10)
+	local remote = folder and waitChild(folder, entry.name, 10)
+	if remote then
+		table.insert(hitRemotes, { remote = remote, shape = entry.shape })
+	end
+end
+
+local fireRemotes = {}
+for _, entry in ipairs(FIRE_SETS) do
+	local folder = waitChild(ReplicatedStorage, entry.folder, 10)
+	local remote = folder and waitChild(folder, entry.name, 10)
+	if remote then
+		table.insert(fireRemotes, { remote = remote, shape = entry.shape })
+	end
+end
+
+local firearmsFolder = waitChild(ReplicatedStorage, "FirearmsRemotes", 10)
+local reloadRemote = firearmsFolder and waitChild(firearmsFolder, "Reload", 10)
+local firearmsModels = waitChild(ReplicatedStorage, "FirearmsModels", 10)
+
+local gatherFolder = waitChild(ReplicatedStorage, "GatheringRemotes", 10)
+local swingRemote = gatherFolder and waitChild(gatherFolder, "Swing", 10)
+
+local raycastParams = RaycastParams.new()
+raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+raycastParams.IgnoreWater = true
+
+local function getHeadPart(model)
+	if not model then return nil end
+	local cached = headCache[model]
+	if cached and cached.Parent then
+		return cached
+	end
+	local direct = model:FindFirstChild("Head")
+	if direct and direct:IsA("BasePart") then
+		headCache[model] = direct
+		return direct
+	end
+	local found
+	for _, item in ipairs(model:GetDescendants()) do
+		if item:IsA("BasePart") and string.find(string.lower(item.Name), "head", 1, true) then
+			found = item
+			break
+		end
+	end
+	if not found then
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			found = root
+		end
+	end
+	if not found and model.PrimaryPart and model.PrimaryPart:IsA("BasePart") then
+		found = model.PrimaryPart
+	end
+	if not found then
+		local any = model:FindFirstChildWhichIsA("BasePart", true)
+		if any then
+			found = any
+		end
+	end
+	if found then
+		headCache[model] = found
+	end
+	return found
+end
+
+local PART_ORDER = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
+
+local function getBodyParts(model)
+	if not model then return {} end
+	local cached = bodyCache[model]
+	if cached and cached[1] and cached[1].Parent == model then
+		return cached
+	end
+	local parts = {}
+	for _, name in ipairs(PART_ORDER) do
+		local part = model:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			table.insert(parts, part)
+		end
+	end
+	for _, child in ipairs(model:GetChildren()) do
+		if child:IsA("BasePart") then
+			local exists = false
+			for _, other in ipairs(parts) do
+				if other == child then
+					exists = true
+					break
+				end
+			end
+			if not exists then
+				table.insert(parts, child)
+			end
+		end
+	end
+	if #parts == 0 then
+		local head = getHeadPart(model)
+		if head then
+			table.insert(parts, head)
+		end
+	end
+	bodyCache[model] = parts
+	return parts
+end
+
+local function findVisiblePart(origin, model)
+	local parts = getBodyParts(model)
+	for _, part in ipairs(parts) do
+		if part.Parent then
+			local delta = part.Position - origin
+			if delta.Magnitude > 0.1 then
+				local result = workspace:Raycast(origin, delta, raycastParams)
+				if result and result.Instance and result.Instance:IsDescendantOf(model) then
+					return result.Instance, result.Position
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function getMyRoot()
+	local character = localPlayer.Character
+	if not character then return nil end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then return nil end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root then return root end
+	if character.PrimaryPart then return character.PrimaryPart end
+	return nil
+end
+
+local function getEquippedWeapon()
+	local character = localPlayer.Character
+	if not character then return nil end
+	return character:FindFirstChildOfClass("Tool")
+end
+
+local function getEyePosition()
+	local character = localPlayer.Character
+	if not character then return nil end
+	local head = character:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		return head.Position
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root then
+		return root.Position + Vector3.new(0, 1.5, 0)
+	end
+	return nil
+end
+
+local function getShotOrigin()
+	local character = localPlayer.Character
+	if not character then return nil end
+	local tool = character:FindFirstChildOfClass("Tool")
+	if tool then
+		local point = tool:FindFirstChild("ArrowHVPoint", true)
+		if point and point:IsA("BasePart") then
+			return point.Position
+		end
+	end
+	local head = character:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		return head.Position
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root then
+		return root.Position
+	end
+	return nil
+end
+
+local function getBulletSpeed()
+	local character = localPlayer.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if tool then
+		local speed = tool:GetAttribute("BulletSpeed")
+		if type(speed) == "number" and speed > 0 then
+			return speed
+		end
+	end
+	return CONFIG.ArrowSpeed
+end
+
+local function isFirearmsTool(tool)
+	if not tool or not tool:IsA("Tool") then
+		return false
+	end
+	if tool:GetAttribute("GunId") == nil or tool:GetAttribute("Ammo") == nil then
+		return false
+	end
+	if firearmsModels then
+		local displayName = tool:GetAttribute("DisplayName")
+		if firearmsModels:FindFirstChild(tool.Name) then
+			return true
+		end
+		if type(displayName) == "string" and firearmsModels:FindFirstChild(displayName) then
+			return true
+		end
+		return false
+	end
+	return true
+end
+
+local function getGunTool()
+	local character = localPlayer.Character
+	if not character then return nil end
+	local tool = character:FindFirstChildOfClass("Tool")
+	if isFirearmsTool(tool) then
+		return tool
+	end
+	return nil
+end
+
+local ammoWatch = { tool = nil, ammo = nil, sent = 0, sentAt = 0 }
+local lastReload = 0
+
+local function currentAmmo(tool)
+	local ammo = tool:GetAttribute("Ammo") or 0
+	if ammoWatch.tool ~= tool or ammoWatch.ammo ~= ammo then
+		ammoWatch.tool = tool
+		ammoWatch.ammo = ammo
+		ammoWatch.sent = 0
+	end
+	if os.clock() - ammoWatch.sentAt > 1.5 then
+		ammoWatch.sent = 0
+		ammoWatch.sentAt = 0
+	end
+	return ammo - ammoWatch.sent
+end
+
+local function serviceReload(tool)
+	if not reloadRemote then return end
+	if tool:GetAttribute("Reloading") == true then return end
+	local ammoItem = tool:GetAttribute("AmmoItem") or tool:GetAttribute("BaseAmmo")
+	local reserve = 0
+	if type(ammoItem) == "string" then
+		reserve = localPlayer:GetAttribute(ammoItem) or 0
+	end
+	if reserve <= 0 then return end
+	local now = os.clock()
+	if now - lastReload < 0.45 then return end
+	lastReload = now
+	pcall(function()
+		reloadRemote:FireServer()
+	end)
+end
+
+local function isOnScreen(position)
+	local camera = workspace.CurrentCamera
+	if not camera then return false end
+	local screenPoint, onScreen = camera:WorldToViewportPoint(position)
+	if not onScreen or screenPoint.Z <= 0 then
+		return false
+	end
+	local viewport = camera.ViewportSize
+	if viewport.X <= 0 or viewport.Y <= 0 then
+		return false
+	end
+	return screenPoint.X >= 0 and screenPoint.Y >= 0 and screenPoint.X <= viewport.X and screenPoint.Y <= viewport.Y
+end
+
+local function isVisible(origin, target, force)
+	local now = os.clock()
+	if not force and target.visibleTime and now - target.visibleTime < 0.1 then
+		return target.visible
+	end
+	target.visibleTime = now
+	local ignore = target.ignoreList
+	if not ignore then
+		ignore = {}
+		target.ignoreList = ignore
+	end
+	table.clear(ignore)
+	local character = localPlayer.Character
+	if character then
+		table.insert(ignore, character)
+	end
+	raycastParams.FilterDescendantsInstances = ignore
+	local model = target.model
+	if not model or not model.Parent then
+		target.visible = false
+		target.hitPart = nil
+		target.hitPosition = nil
+		return false
+	end
+	local part, position = findVisiblePart(origin, model)
+	target.hitPart = part
+	target.hitPosition = position
+	target.visible = part ~= nil
+	return target.visible
+end
+
+local function isTargetInView(target)
+	if not target or not target.part or not target.part.Parent then
+		return false
+	end
+	local eye = getEyePosition()
+	if not eye then return false end
+	if CONFIG.WallCheck and not isVisible(eye, target, true) then
+		return false
+	end
+	if CONFIG.VisualizeRequireScreen and not isOnScreen(target.part.Position) then
+		return false
+	end
+	return true
+end
+
+local targetList = {}
+local lastScan = 0
+
+local function addModel(model, category)
+	if not model or not model:IsA("Model") then return end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then return end
+	local part = getHeadPart(model)
+	if not part then return end
+	table.insert(targetList, { model = model, humanoid = humanoid, part = part, category = category })
+end
+
+local function isGroupAllowed(group)
+	if targetMode == "全部" then
+		return true
+	elseif targetMode == "玩家" then
+		return group == "Players"
+	elseif targetMode == "动物" then
+		return group == "Animals"
+	end
+	return group == "Players"
+end
+
+local function scanTargets()
+	table.clear(targetList)
+	for index, group in ipairs(CONFIG.TargetOrder) do
+		if isGroupAllowed(group) then
+			if group == "Animals" then
+				local folder = workspace:FindFirstChild("Animals")
+				if folder then
+					for _, child in ipairs(folder:GetChildren()) do
+						addModel(child, index)
+					end
+				end
+			elseif group == "Players" then
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= localPlayer then
+						addModel(player.Character, index)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function pickTarget(maxDistance, originPosition)
+	local camera = workspace.CurrentCamera
+	if not camera then return nil end
+	local camPos = camera.CFrame.Position
+	local look = camera.CFrame.LookVector
+	local eye = getEyePosition() or camPos
+	local best, bestDot
+	for _, target in ipairs(targetList) do
+		local part = target.part
+		if part and part.Parent then
+			local pos = part.Position
+			local inRange = (pos - camPos).Magnitude <= maxDistance
+			if inRange and originPosition then
+				inRange = (pos - originPosition).Magnitude <= maxDistance
+			end
+			if inRange and CONFIG.WallCheck and not isVisible(eye, target) then
+				inRange = false
+			end
+			if inRange then
+				local dot = ((pos - camPos).Unit):Dot(look)
+				if not best or target.category < best.category or (target.category == best.category and dot > bestDot) then
+					best = target
+					bestDot = dot
+				end
+			end
+		end
+	end
+	return best
+end
+
+local visualFolder = Instance.new("Folder")
+visualFolder.Name = "RagebotClusterVisual"
+visualFolder.Parent = guiParent
+
+local highlight = Instance.new("Highlight")
+highlight.Name = "RagebotTargetHighlight"
+highlight.FillColor = Color3.fromRGB(255, 45, 45)
+highlight.FillTransparency = 0.65
+highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
+highlight.OutlineTransparency = 0.15
+highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+highlight.Adornee = nil
+highlight.Parent = visualFolder
+
+local billboard = Instance.new("BillboardGui")
+billboard.Name = "RagebotTargetInfo"
+billboard.Size = UDim2.fromOffset(126, 24)
+billboard.StudsOffsetWorldSpace = Vector3.new(0, 0.9, 0)
+billboard.AlwaysOnTop = true
+billboard.LightInfluence = 0
+billboard.MaxDistance = 1200
+billboard.Enabled = false
+billboard.Parent = visualFolder
+
+local billboardFrame = Instance.new("Frame")
+billboardFrame.Size = UDim2.fromScale(1, 1)
+billboardFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 12)
+billboardFrame.BackgroundTransparency = 0.2
+billboardFrame.BorderSizePixel = 0
+billboardFrame.Parent = billboard
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 5)
+frameCorner.Parent = billboardFrame
+
+local frameStroke = Instance.new("UIStroke")
+frameStroke.Color = Color3.fromRGB(255, 40, 40)
+frameStroke.Thickness = 1
+frameStroke.Parent = billboardFrame
+
+local label = Instance.new("TextLabel")
+label.Size = UDim2.fromScale(1, 1)
+label.BackgroundTransparency = 1
+label.Font = Enum.Font.GothamBold
+label.TextColor3 = Color3.fromRGB(255, 255, 255)
+label.TextSize = 11
+label.TextWrapped = false
+label.TextTruncate = Enum.TextTruncate.AtEnd
+label.Text = ""
+label.Parent = billboardFrame
+
+local visualTarget
+local function clearVisual()
+	highlight.Adornee = nil
+	billboard.Adornee = nil
+	billboard.Enabled = false
+	visualTarget = nil
+end
+
+local function showTarget(target)
+	if not CONFIG.Visualize or not target then return end
+	if not isTargetInView(target) then
+		clearVisual()
+		return
+	end
+	highlight.Adornee = target.model
+	billboard.Adornee = target.part
+	billboard.Enabled = true
+	visualTarget = target
+	label.Text = string.format(
+		"%s %d/%d",
+		target.model.Name,
+		math.floor(target.humanoid.Health),
+		math.floor(target.humanoid.MaxHealth)
+	)
+end
+
+do
+	local TweenService = game:GetService("TweenService")
+	local Accent = Color3.fromRGB(89, 145, 246)
+	local DeepBlue = Color3.fromRGB(30, 90, 255)
+	local Purple = Color3.fromRGB(100, 95, 245)
+	local LightningTexture = "rbxassetid://7151778302"
+
+	local function GetWeaponFront(tool, lookDir)
+		local bestPart = nil
+		local bestDot = -math.huge
+		for _, part in ipairs(tool:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local d = part.Position:Dot(lookDir)
+				if d > bestDot then
+					bestDot = d
+					bestPart = part
+				end
+			end
+		end
+		if not bestPart then
+			return nil
+		end
+		local half = 0.5 * (
+			math.abs(lookDir:Dot(bestPart.CFrame.RightVector)) * bestPart.Size.X +
+			math.abs(lookDir:Dot(bestPart.CFrame.UpVector)) * bestPart.Size.Y +
+			math.abs(lookDir:Dot(bestPart.CFrame.LookVector)) * bestPart.Size.Z
+		)
+		return bestPart.Position + lookDir * half
+	end
+
+	local function GetBeamOrigin()
+		local char = localPlayer.Character
+		if not char then return nil end
+		local tool = char:FindFirstChildOfClass("Tool")
+		if tool then
+			local muzzleNames = { "Muzzle", "ArrowHVPoint", "FirePoint", "Barrel", "Tip" }
+			for _, name in ipairs(muzzleNames) do
+				local muzzle = tool:FindFirstChild(name, true)
+				if muzzle then
+					if muzzle:IsA("Attachment") then
+						return muzzle.WorldPosition
+					elseif muzzle:IsA("BasePart") then
+						return muzzle.Position
+					end
+				end
+			end
+			local root = char:FindFirstChild("HumanoidRootPart")
+			local lookDir = root and root.CFrame.LookVector or nil
+			if not lookDir then
+				local camera = workspace.CurrentCamera
+				lookDir = camera and camera.CFrame.LookVector or Vector3.new(0, 0, -1)
+			end
+			local front = GetWeaponFront(tool, lookDir)
+			if front then
+				return front
+			end
+			local handle = tool:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				return handle.Position + handle.CFrame.LookVector * (handle.Size.Z * 0.5)
+			end
+		end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root then
+			return root.Position + root.CFrame.LookVector * 1.5
+		end
+		return nil
+	end
+
+	function ext.PlayHitSound(pos)
+		local part = Instance.new("Part")
+		part.Size = Vector3.new(0.1, 0.1, 0.1)
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Anchored = true
+		part.Position = pos
+		part.Parent = workspace
+		local sound = Instance.new("Sound")
+		sound.SoundId = "rbxassetid://17148249625"
+		sound.Volume = 1
+		sound.Parent = part
+		sound:Play()
+		sound.Ended:Connect(function()
+			part:Destroy()
+		end)
+		task.delay(5, function()
+			if part and part.Parent then
+				part:Destroy()
+			end
+		end)
+	end
+
+	local function MakeBeam(att1, att2, width, colorSeq, transparency, texture, textureLength)
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = att1
+		beam.Attachment1 = att2
+		beam.Color = colorSeq
+		beam.LightEmission = 0.35
+		beam.LightInfluence = 0
+		beam.Width0 = width
+		beam.Width1 = width
+		beam.FaceCamera = true
+		beam.Segments = 12
+		beam.Texture = texture
+		beam.TextureMode = Enum.TextureMode.Wrap
+		beam.TextureSpeed = 3
+		beam.TextureLength = textureLength
+		beam.Transparency = NumberSequence.new(transparency)
+		beam.Parent = workspace.Terrain
+		return beam
+	end
+
+	local function MakeBall(pos, size, color, transparency)
+		local ball = Instance.new("Part")
+		ball.Size = Vector3.new(size, size, size)
+		ball.Shape = Enum.PartType.Ball
+		ball.Material = Enum.Material.SmoothPlastic
+		ball.Color = color
+		ball.Anchored = true
+		ball.CanCollide = false
+		ball.CanQuery = false
+		ball.CanTouch = false
+		ball.Transparency = transparency
+		ball.Position = pos
+		ball.Parent = workspace
+		return ball
+	end
+
+	function ext.CreateBeamEffect(endPos)
+		local startPos = GetBeamOrigin()
+		if not startPos or not endPos then return end
+		local dir = endPos - startPos
+		if dir.Magnitude < 0.001 then return end
+		local dirUnit = dir.Unit
+		local helixArb = math.abs(dirUnit.X) < 0.9 and Vector3.new(1, 0, 0) or Vector3.new(0, 1, 0)
+		local helixT1 = dirUnit:Cross(helixArb).Unit
+		local helixT2 = dirUnit:Cross(helixT1).Unit
+		local helixSegs = 24
+		local helixTwists = 2
+		local helixRadius = 0.2
+		local function helixPoint(frac, phase)
+			local ang = frac * helixTwists * math.pi * 2 + phase
+			local r = helixRadius * math.sin(math.pi * frac)
+			return startPos + dir * frac + helixT1 * (math.cos(ang) * r) + helixT2 * (math.sin(ang) * r)
+		end
+		local strandAtts = {}
+		local strandBeams = {}
+		for s = 1, 2 do
+			strandAtts[s] = {}
+			strandBeams[s] = {}
+			local phase = (s - 1) * math.pi
+			for i = 0, helixSegs do
+				local att = Instance.new("Attachment")
+				att.WorldPosition = helixPoint(i / helixSegs, phase)
+				att.Parent = workspace.Terrain
+				table.insert(strandAtts[s], att)
+			end
+			local col = ColorSequence.new(Purple)
+			for i = 1, helixSegs do
+				local beam = MakeBeam(strandAtts[s][i], strandAtts[s][i + 1], 1, col, 0.05, LightningTexture, 0.6)
+				beam.LightEmission = 0.9
+				table.insert(strandBeams[s], beam)
+			end
+		end
+		local impact = MakeBall(endPos, 0.35, DeepBlue, 0)
+		local arb = math.abs(dirUnit.X) < 0.9 and Vector3.new(1, 0, 0) or Vector3.new(0, 1, 0)
+		local t1 = dirUnit:Cross(arb).Unit
+		local t2 = dirUnit:Cross(t1).Unit
+		for k = 0, 5 do
+			local a = k * math.pi / 3
+			local sparkDir = t1 * math.cos(a) + t2 * math.sin(a)
+			local spark = MakeBall(endPos, 0.12, Accent, 0.2)
+			local sparkEnd = endPos + sparkDir * 1.6 + dirUnit * 0.4
+			TweenService:Create(spark, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = sparkEnd, Transparency = 1 }):Play()
+			task.delay(0.3, function()
+				pcall(function() spark:Destroy() end)
+			end)
+		end
+		local destroyed = false
+		local function destroyHelix()
+			if destroyed then
+				return
+			end
+			destroyed = true
+			pcall(function() impact:Destroy() end)
+			for s = 1, 2 do
+				for _, beam in ipairs(strandBeams[s]) do
+					pcall(function() beam:Destroy() end)
+				end
+				for _, att in ipairs(strandAtts[s]) do
+					pcall(function() att:Destroy() end)
+				end
+			end
+		end
+		task.spawn(function()
+			local rot = 0
+			local startAt = os.clock()
+			local lastAt = startAt
+			while not destroyed and os.clock() - startAt < 2.5 do
+				local now = os.clock()
+				local dt = now - lastAt
+				lastAt = now
+				rot = rot + math.pi * 2 * dt / 0.9
+				for s = 1, 2 do
+					local phase = (s - 1) * math.pi
+					for i = 0, helixSegs do
+						local att = strandAtts[s][i + 1]
+						if att and att.Parent then
+							att.WorldPosition = helixPoint(i / helixSegs, phase + rot)
+						end
+					end
+				end
+				task.wait(0.03)
+			end
+		end)
+		task.spawn(function()
+			task.wait(2)
+			local fadeDuration = 0.5
+			local fadeElapsed = 0
+			while fadeElapsed < fadeDuration do
+				local dt = task.wait()
+				fadeElapsed = fadeElapsed + dt
+				local alpha = math.clamp(fadeElapsed / fadeDuration, 0, 1)
+				for s = 1, 2 do
+					for _, beam in ipairs(strandBeams[s]) do
+						if beam and beam.Parent then
+							beam.Transparency = NumberSequence.new(alpha)
+						end
+					end
+				end
+				if impact and impact.Parent then
+					impact.Transparency = alpha
+				end
+			end
+			destroyHelix()
+		end)
+		return destroyHelix
+	end
+end
+
+local function predictPosition(part, flightTime)
+	local position = part.Position
+	if not CONFIG.LeadTarget then
+		return position
+	end
+	local velocity = part.AssemblyLinearVelocity
+	if velocity.Magnitude < 0.5 then
+		return position
+	end
+	local predicted = position + velocity * flightTime
+	local offset = predicted - position
+	if offset.Magnitude > 40 then
+		predicted = position + offset.Unit * 40
+	end
+	return predicted
+end
+
+local function sendHitRemotes(part, claimId, pellet)
+	if not part or not part.Parent then return end
+	local stamp = getTimestamp()
+	for _, entry in ipairs(hitRemotes) do
+		local remote = entry.remote
+		if remote and remote.Parent then
+			if entry.shape == "bow" then
+				pcall(function()
+					remote:FireServer(CONFIG.HitArgA, CONFIG.HitArgB, part, part.Position, stamp)
+				end)
+			elseif claimId then
+				pcall(function()
+					remote:FireServer(claimId, pellet or 1, part, part.Position, stamp)
+				end)
+			end
+		end
+	end
+end
+
+local function queueHit(target, part, flightTime, claimId, pellet)
+	if not part then return end
+	local now = os.clock()
+	table.insert(pendingHits, {
+		model = target.model,
+		part = part,
+		claimId = claimId,
+		pellet = pellet,
+		dueAt = now + math.clamp(flightTime, CONFIG.HitDelayMin, CONFIG.HitDelayMax),
+		attempts = 0,
+		soundPlayed = false,
+	})
+end
+
+local function processPendingHits(now)
+	for index = #pendingHits, 1, -1 do
+		local entry = pendingHits[index]
+		if now >= entry.dueAt then
+			entry.visibleTime = nil
+			if entry.part and entry.part.Parent then
+				local canHit = true
+				if CONFIG.WallCheck then
+					local eye = getEyePosition()
+					canHit = eye ~= nil and isVisible(eye, entry, true)
+				end
+				if canHit then
+					sendHitRemotes(entry.part, entry.claimId, entry.pellet)
+					if ext.hitSound and not entry.soundPlayed then
+						entry.soundPlayed = true
+						ext.PlayHitSound(entry.part.Position)
+					end
+				end
+			end
+			if entry.attempts < CONFIG.HitRetries and entry.part and entry.part.Parent then
+				entry.attempts = entry.attempts + 1
+				entry.dueAt = now + CONFIG.HitRetryGap
+			else
+				table.remove(pendingHits, index)
+			end
+		end
+	end
+end
+
+local claimCounter = 1000000
+
+local function fireShots(target, origin, direction, part)
+	local fired = false
+	local stamp = getTimestamp()
+	claimCounter = claimCounter + 1
+	local claimId = claimCounter
+	local seed = math.random(1, 1000000)
+	for _, entry in ipairs(fireRemotes) do
+		local remote = entry.remote
+		if remote and remote.Parent then
+			local ok
+			if entry.shape == "bow" then
+				ok = pcall(function()
+					remote:FireServer(direction, CONFIG.FireArgA, CONFIG.FireArgB, { o = origin, t = stamp })
+				end)
+			else
+				ok = pcall(function()
+					remote:FireServer(origin, direction, seed, { id = claimId, t = stamp, c = true })
+				end)
+			end
+			if ok then
+				fired = true
+			end
+		end
+	end
+	if fired then
+		return claimId
+	end
+	return nil
+end
+
+local function fireRanged(target)
+	if not target then return false end
+	local part = target.hitPart or target.part
+	if not part or not part.Parent then return false end
+	local origin = getShotOrigin()
+	if not origin then return false end
+	local speed = getBulletSpeed()
+	local flightTime = math.clamp((part.Position - origin).Magnitude / speed, CONFIG.HitDelayMin, CONFIG.HitDelayMax)
+	local aimPoint = predictPosition(part, flightTime)
+	flightTime = math.clamp((aimPoint - origin).Magnitude / speed, CONFIG.HitDelayMin, CONFIG.HitDelayMax)
+	local delta = aimPoint - origin
+	if delta.Magnitude < 0.1 then return false end
+	local claimId = fireShots(target, origin, delta.Unit, part)
+	if claimId then
+		queueHit(target, part, flightTime, claimId, 1)
+		showTarget(target)
+		if ext.beamVisual then
+			ext.CreateBeamEffect(aimPoint)
+		end
+		return true
+	end
+	return false
+end
+
+local function fireSwing(target)
+	if not swingRemote or not target then return end
+	local part = target.part
+	if not part or not part.Parent then return end
+	local ok = pcall(function()
+		swingRemote:FireServer(part, part.Position, getTimestamp(), CONFIG.SwingExtra)
+	end)
+	if ok then
+		showTarget(target)
+	end
+end
+
+rage:CreateToggle({
+	Name = "Ragebot",
+	CurrentValue = false,
+	Flag = "RageRagebotToggle",
+	Callback = function(value)
+		ragebotEnabled = value
+		if not ragebotEnabled then
+			table.clear(pendingHits)
+			if not auraEnabled then
+				clearVisual()
+			end
+		end
+	end,
+})
+rage:CreateSlider({
+	Name = "ragebot射击速度",
+	Range = { 0.01, 3 },
+	Increment = 0.01,
+	CurrentValue = 0.1,
+	Flag = "RageTriggerSpeedSlider",
+	Callback = function(value)
+		CONFIG.HitRate = value
+	end,
+})
+rage:CreateToggle({
+	Name = "杀戮光环",
+	CurrentValue = false,
+	Flag = "RageKillAuraToggle",
+	Callback = function(value)
+		auraEnabled = value
+		if not auraEnabled and not ragebotEnabled then
+			clearVisual()
+		end
+	end,
+})
+rage:CreateDropdown({
+	Name = "攻击目标",
+	Options = { "玩家", "动物", "全部" },
+	CurrentOption = "玩家",
+	AllowNone = false,
+	Flag = "RageTargetDropdown",
+	Callback = function(option)
+		targetMode = normalizeTargetOption(option)
+		lastScan = 0
+	end,
+})
+rage:CreateToggle({
+	Name = "ragebot弹道可视化",
+	CurrentValue = false,
+	Flag = "RageBeamVisualToggle",
+	Callback = function(value)
+		ext.beamVisual = value
+	end,
+})
+rage:CreateToggle({
+	Name = "ragebot打击音效",
+	CurrentValue = false,
+	Flag = "RageHitSoundToggle",
+	Callback = function(value)
+		ext.hitSound = value
+	end,
+})
+
+local lastHit = 0
+local lastSwing = 0
+
+heartbeat = RunService.Heartbeat:Connect(function()
+	if not running then return end
+	if not visualFolder or not visualFolder.Parent then
+		return
+	end
+	if not ragebotEnabled and not auraEnabled then
+		clearVisual()
+		return
+	end
+	local myRoot = getMyRoot()
+	if not myRoot then
+		clearVisual()
+		return
+	end
+	local now = os.clock()
+	if now - lastScan >= 0.15 then
+		lastScan = now
+		scanTargets()
+	end
+	local equippedWeapon = ragebotEnabled and getEquippedWeapon() or nil
+	if ragebotEnabled and not equippedWeapon then
+		table.clear(pendingHits)
+		if not auraEnabled then
+			clearVisual()
+		end
+	end
+	if ragebotEnabled and equippedWeapon then
+		processPendingHits(now)
+	end
+	if visualTarget then
+		local part = visualTarget.part
+		if not part or not part.Parent or visualTarget.humanoid.Health <= 0 then
+			clearVisual()
+		elseif not isTargetInView(visualTarget) then
+			clearVisual()
+		end
+	end
+	if ragebotEnabled and equippedWeapon then
+		local gunTool = getGunTool()
+		local ammo = nil
+		if gunTool then
+			ammo = currentAmmo(gunTool)
+			if ammo <= 0 then
+				serviceReload(gunTool)
+			end
+		end
+		if ammo == nil or ammo > 0 then
+			local aimTarget = pickTarget(CONFIG.MaxDistance)
+			if now - lastHit >= CONFIG.HitRate then
+				lastHit = now
+				if aimTarget then
+					if fireRanged(aimTarget) and gunTool then
+						ammoWatch.sent = ammoWatch.sent + 1
+						ammoWatch.sentAt = os.clock()
+					end
+				end
+			end
+		end
+	end
+	if auraEnabled then
+		if now - lastSwing >= CONFIG.AuraRate then
+			lastSwing = now
+			local meleeTarget = pickTarget(CONFIG.AuraRadius, myRoot.Position)
+			if meleeTarget then
+				fireSwing(meleeTarget)
+			end
+		end
+	end
+end)
+
+
+local player = Players.LocalPlayer
+
+local CONFIG = {
+	Enabled = false,
+	TargetMode = "玩家",
+	FovRadius = 150,
+	MaxDistance = 650,
+	WallCheck = true,
+	TeamCheck = true,
+	PreferHead = true,
+	ShotgunBodyAim = true,
+	InstantHit = true,
+	RayStepMin = 0.05,
+	RayStepMax = 250,
+	TargetOrder = { "Players", "Animals" },
+}
+
+local COLOR_IDLE = Color3.fromRGB(220, 224, 230)
+local COLOR_BLOCKED = Color3.fromRGB(255, 72, 72)
+local COLOR_READY = Color3.fromRGB(70, 255, 132)
+
+local parentGui = nil
+if gethui then
+	pcall(function()
+		parentGui = gethui()
+	end)
+end
+if not parentGui then
+	pcall(function()
+		parentGui = CoreGui
+	end)
+end
+if not parentGui then
+	parentGui = player:WaitForChild("PlayerGui", 10)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FovDashRingGui"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999999
+gui.Enabled = false
+gui.Parent = parentGui
+
+local MAX_DASH_COUNT = 64
+local DASH_THICK = 2
+local ROTATE_SPEED = 24
+
+local container = Instance.new("Frame")
+container.Name = "RingContainer"
+container.AnchorPoint = Vector2.new(0.5, 0.5)
+container.Position = UDim2.fromScale(0.5, 0.5)
+container.BackgroundTransparency = 1
+container.BorderSizePixel = 0
+container.Parent = gui
+
+local segments = {}
+for i = 1, MAX_DASH_COUNT do
+	local seg = Instance.new("Frame")
+	seg.AnchorPoint = Vector2.new(0.5, 0.5)
+	seg.BackgroundColor3 = COLOR_IDLE
+	seg.BorderSizePixel = 0
+	seg.Visible = false
+	seg.Parent = container
+	segments[i] = seg
+end
+
+local ringColor = COLOR_IDLE
+
+local function rebuildRing(radius)
+	local box = radius * 2 + 18
+	local center = box / 2
+	container.Size = UDim2.fromOffset(box, box)
+
+	local circumference = 2 * math.pi * radius
+	local desiredStep = math.clamp(circumference / 32, 10, 18)
+	local dashCount = math.clamp(math.floor(circumference / desiredStep), 16, MAX_DASH_COUNT)
+	local arcStep = circumference / dashCount
+	local dashLen = math.clamp(arcStep * 0.52, 4, 12)
+
+	for i = 1, MAX_DASH_COUNT do
+		local seg = segments[i]
+		if i <= dashCount then
+			local angleDeg = (i - 1) * (360 / dashCount)
+			local rad = math.rad(angleDeg)
+			seg.Visible = true
+			seg.BackgroundColor3 = ringColor
+			seg.Position = UDim2.fromOffset(center + math.cos(rad) * radius, center + math.sin(rad) * radius)
+			seg.Size = UDim2.fromOffset(dashLen, DASH_THICK)
+			seg.Rotation = angleDeg + 90
+		else
+			seg.Visible = false
+		end
+	end
+end
+
+rebuildRing(CONFIG.FovRadius)
+
+local function paintRing(color)
+	if ringColor == color then
+		return
+	end
+	ringColor = color
+	for _, seg in ipairs(segments) do
+		if seg.Visible then
+			seg.BackgroundColor3 = color
+		end
+	end
+end
+
+local state = {
+	camera = Workspace.CurrentCamera,
+	cameraPos = Vector3.zero,
+	aimDir = Vector3.new(0, 0, -1),
+	targetPos = nil,
+	targetPart = nil,
+	targetChar = nil,
+	visible = false,
+	shotgun = false,
+	hasTool = false,
+}
+
+local targetList = {}
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
+
+local function isShotgunTool(tool)
+	if not tool or not tool:IsA("Tool") then
+		return false
+	end
+	local pellets = tonumber(tool:GetAttribute("Pellets"))
+	if pellets ~= nil and pellets > 1 then
+		return true
+	end
+	local ammo = tostring(tool:GetAttribute("LoadedType") or tool:GetAttribute("AmmoType") or "")
+	if string.find(string.lower(ammo), "buckshot") or string.find(string.lower(ammo), "shell") then
+		return true
+	end
+	local lowerName = string.lower(tool.Name)
+	if string.find(lowerName, "shotgun") or string.find(lowerName, "double") or string.find(lowerName, "barrel") then
+		return true
+	end
+	return false
+end
+
+local function isAlive(char)
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Health > 0
+end
+
+local function isGroupAllowed(group)
+	local mode = CONFIG.TargetMode
+	if mode == "全部" then
+		return true
+	elseif mode == "玩家" then
+		return group == "Players"
+	elseif mode == "动物" then
+		return group == "Animals"
+	end
+	return group == "Players"
+end
+
+local function addModel(model, index)
+	if not model or not model:IsA("Model") or model == player.Character then
+		return
+	end
+	if not isAlive(model) then
+		return
+	end
+	targetList[#targetList + 1] = {
+		model = model,
+		priority = index,
+		player = Players:GetPlayerFromCharacter(model),
+	}
+end
+
+local function scanTargets()
+	table.clear(targetList)
+	for index, group in ipairs(CONFIG.TargetOrder) do
+		if isGroupAllowed(group) then
+			if group == "Animals" then
+				local folder = Workspace:FindFirstChild("Animals")
+				if folder then
+					for _, child in ipairs(folder:GetChildren()) do
+						addModel(child, index)
+					end
+				end
+			elseif group == "Players" then
+				for _, other in ipairs(Players:GetPlayers()) do
+					if other ~= player then
+						addModel(other.Character, index)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function aimPartOf(char, shotgun)
+	if shotgun then
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root then
+			return root
+		end
+		local upper = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+		if upper then
+			return upper
+		end
+	end
+	if CONFIG.PreferHead then
+		local head = char:FindFirstChild("Head")
+		if head then
+			return head
+		end
+	end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root then
+		return root
+	end
+	return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+end
+
+local function hasLineOfSight(char, part, camPos)
+	local localChar = player.Character
+	rayParams.FilterDescendantsInstances = localChar and { localChar } or {}
+	local delta = part.Position - camPos
+	if delta.Magnitude < 0.05 then
+		return true
+	end
+	local result = Workspace:Raycast(camPos, delta, rayParams)
+	if result == nil or result.Instance == nil then
+		return true
+	end
+	return result.Instance:IsDescendantOf(char)
+end
+
+local REMOTE_KIND = {}
+
+local function registerFolder(folder)
+	local fire = folder:FindFirstChild("Fire")
+	local hit = folder:FindFirstChild("Hit")
+	if fire == nil or hit == nil then
+		return
+	end
+	if fire:IsA("RemoteEvent") or fire:IsA("UnreliableRemoteEvent") then
+		REMOTE_KIND[fire] = "fire"
+	end
+	if hit:IsA("RemoteEvent") or hit:IsA("UnreliableRemoteEvent") then
+		REMOTE_KIND[hit] = "hit"
+	end
+end
+
+local function scanRemotes(source, depth)
+	if depth <= 0 then
+		return
+	end
+	for _, child in ipairs(source:GetChildren()) do
+		if child:IsA("Folder") then
+			registerFolder(child)
+			scanRemotes(child, depth - 1)
+		end
+	end
+end
+
+scanRemotes(ReplicatedStorage, 3)
+
+local PELLET_NAMES = {
+	DoubleBarrelClient = true,
+	FirearmsClient = true,
+	PipePistolClient = true,
+	BowClient = true,
+}
+
+local PART_KEYS = {
+	Part = true,
+	Hit = true,
+	Instance = true,
+	Target = true,
+	HitPart = true,
+}
+
+local POS_KEYS = {
+	Position = true,
+	Pos = true,
+	HitPos = true,
+	HitPosition = true,
+	WorldPosition = true,
+	Point = true,
+}
+
+local function rewriteFireArgs(args)
+	local targetPos = state.targetPos
+	if targetPos == nil then
+		return false
+	end
+	for i = 1, math.max(1, args.n - 1) do
+		local a = args[i]
+		local b = args[i + 1]
+		if typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+			local delta = targetPos - a
+			if delta.Magnitude >= 1 then
+				local length = b.Magnitude
+				if length < 0.001 then
+					length = 1
+				end
+				args[i + 1] = delta.Unit * length
+				return true
+			end
+		end
+	end
+	for i = 1, args.n do
+		local a = args[i]
+		if typeof(a) == "CFrame" then
+			local pos = a.Position
+			local delta = targetPos - pos
+			if delta.Magnitude >= 1 then
+				args[i] = CFrame.lookAt(pos, pos + delta.Unit)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function rewriteEntry(entry, part, pos)
+	local changed = false
+	local keyed = false
+	for key, value in pairs(entry) do
+		local kind = typeof(value)
+		if kind == "Instance" and PART_KEYS[key] then
+			entry[key] = part
+			changed = true
+			keyed = true
+		elseif kind == "Vector3" and POS_KEYS[key] then
+			entry[key] = pos
+			changed = true
+			keyed = true
+		end
+	end
+	if keyed then
+		return changed
+	end
+	for key, value in pairs(entry) do
+		local kind = typeof(value)
+		if kind == "Instance" then
+			entry[key] = part
+			changed = true
+		elseif kind == "Vector3" and key ~= "Normal" and key ~= "Origin" and key ~= "Direction" then
+			entry[key] = pos
+			changed = true
+		end
+	end
+	return changed
+end
+
+local function rewriteHitArgs(args, part, pos)
+	local changed = false
+	for i = 1, args.n do
+		local item = args[i]
+		if type(item) == "table" then
+			if #item > 0 then
+				for _, entry in ipairs(item) do
+					if type(entry) == "table" and rewriteEntry(entry, part, pos) then
+						changed = true
+					end
+				end
+			elseif rewriteEntry(item, part, pos) then
+				changed = true
+			end
+		end
+	end
+	if changed then
+		return true
+	end
+	for i = 1, args.n do
+		if typeof(args[i]) == "Instance" then
+			args[i] = part
+			for j = i + 1, args.n do
+				if typeof(args[j]) == "Vector3" then
+					args[j] = pos
+					break
+				end
+			end
+			return true
+		end
+	end
+	return false
+end
+
+local function isWeaponCaller()
+	local caller = nil
+	pcall(function()
+		caller = getcallingscript()
+	end)
+	if typeof(caller) == "Instance" then
+		return PELLET_NAMES[caller.Name] == true
+	end
+	return caller == nil and state.hasTool
+end
+
+local function redirectVector(origin, direction)
+	if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then
+		return nil
+	end
+	local targetPos = state.targetPos
+	if targetPos == nil then
+		return nil
+	end
+	local mag = direction.Magnitude
+	if mag < CONFIG.RayStepMin or mag > CONFIG.RayStepMax then
+		return nil
+	end
+	if not isWeaponCaller() then
+		return nil
+	end
+	local delta = targetPos - origin
+	local dist = delta.Magnitude
+	if dist < 0.5 then
+		return nil
+	end
+	local newMag = mag
+	if CONFIG.InstantHit then
+		newMag = dist + 0.6
+	end
+	return delta.Unit * newMag
+end
+
+local mt = getrawmetatable(game)
+local originalNamecall = mt.__namecall
+local ourNamecall
+
+ourNamecall = newcclosure(function(self, ...)
+	if checkcaller() then
+		return originalNamecall(self, ...)
+	end
+
+	local method = getnamecallmethod()
+
+	if CONFIG.Enabled and state.visible and state.targetPos ~= nil then
+		if method == "FireServer" then
+			local kind = REMOTE_KIND[self]
+			if kind ~= nil then
+				local args = table.pack(...)
+				local changed = false
+				if kind == "fire" then
+					changed = rewriteFireArgs(args)
+				elseif state.targetPart ~= nil then
+					changed = rewriteHitArgs(args, state.targetPart, state.targetPos)
+				end
+				if changed then
+					if setnamecallmethod then
+						setnamecallmethod(method)
+					end
+					return originalNamecall(self, table.unpack(args, 1, args.n))
+				end
+			end
+		elseif self == Workspace then
+			if method == "Raycast" then
+				local origin = ...
+				local direction = select(2, ...)
+				local newDirection = redirectVector(origin, direction)
+				if newDirection ~= nil then
+					if setnamecallmethod then
+						setnamecallmethod(method)
+					end
+					return originalNamecall(self, origin, newDirection, select(3, ...))
+				end
+			elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
+				local ray = ...
+				if typeof(ray) == "Ray" then
+					local newDirection = redirectVector(ray.Origin, ray.Direction)
+					if newDirection ~= nil then
+						if setnamecallmethod then
+							setnamecallmethod(method)
+						end
+						return originalNamecall(self, Ray.new(ray.Origin, newDirection), select(2, ...))
+					end
+				end
+			end
+		end
+	end
+
+	return originalNamecall(self, ...)
+end)
+
+setreadonly(mt, false)
+mt.__namecall = ourNamecall
+setreadonly(mt, true)
+
+local remoteRetry = 0
+
+local function clearTargetState()
+	state.targetChar = nil
+	state.targetPart = nil
+	state.targetPos = nil
+	state.visible = false
+	paintRing(COLOR_IDLE)
+end
+
+local function scan()
+	if not CONFIG.Enabled then
+		clearTargetState()
+		return
+	end
+
+	local cam = Workspace.CurrentCamera
+	if cam == nil then
+		return
+	end
+	state.camera = cam
+
+	local camCF = cam.CFrame
+	state.cameraPos = camCF.Position
+	state.aimDir = camCF.LookVector
+
+	local character = player.Character
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	state.hasTool = tool ~= nil
+	state.shotgun = CONFIG.ShotgunBodyAim and isShotgunTool(tool)
+
+	scanTargets()
+
+	local center = cam.ViewportSize / 2
+	local bestDist = nil
+	local bestPart = nil
+	local bestPos = nil
+	local bestChar = nil
+
+	for _, entry in ipairs(targetList) do
+		local char = entry.model
+		local otherPlayer = entry.player
+		local skip = false
+		if CONFIG.TeamCheck and otherPlayer ~= nil then
+			local myTeam = player.Team
+			local otherTeam = otherPlayer.Team
+			if myTeam ~= nil and otherTeam ~= nil and myTeam == otherTeam then
+				skip = true
+			end
+		end
+		if not skip then
+			local part = aimPartOf(char, state.shotgun)
+			if part ~= nil then
+				local pos = part.Position
+				if (pos - camCF.Position).Magnitude <= CONFIG.MaxDistance then
+					local screenPos, onScreen = cam:WorldToViewportPoint(pos)
+					if onScreen and screenPos.Z > 0 then
+						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+						if dist <= CONFIG.FovRadius and (bestDist == nil or dist < bestDist) then
+							bestDist = dist
+							bestPart = part
+							bestPos = pos
+							bestChar = char
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if bestChar ~= nil and bestPart ~= nil then
+		local visible = true
+		if CONFIG.WallCheck then
+			visible = hasLineOfSight(bestChar, bestPart, camCF.Position)
+		end
+		state.targetChar = bestChar
+		state.targetPart = bestPart
+		state.targetPos = bestPos
+		state.visible = visible
+		paintRing(visible and COLOR_READY or COLOR_BLOCKED)
+	else
+		clearTargetState()
+	end
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	gui.Enabled = CONFIG.Enabled
+	if not CONFIG.Enabled then
+		return
+	end
+	container.Rotation = (container.Rotation + ROTATE_SPEED * dt) % 360
+	if next(REMOTE_KIND) == nil then
+		remoteRetry = remoteRetry + 1
+		if remoteRetry >= 120 then
+			remoteRetry = 0
+			pcall(function()
+				scanRemotes(ReplicatedStorage, 3)
+			end)
+		end
+	end
+	local ok, err = pcall(scan)
+	if not ok then
+		warn("[子追] " .. tostring(err))
+	end
+end)
+
+silentaim:CreateToggle({
+	Name = "子追",
+	CurrentValue = false,
+	Flag = "silentaim",
+	Callback = function(value)
+		CONFIG.Enabled = value == true
+		if not CONFIG.Enabled then
+			clearTargetState()
+			gui.Enabled = false
+		else
+			gui.Enabled = true
+		end
+	end,
+})
+
+silentaim:CreateDropdown({
+	Name = "子追目标",
+	Options = { "玩家", "动物", "全部" },
+	CurrentOption = "玩家",
+	AllowNone = false,
+	Flag = "silentaimTargetDropdown",
+	Callback = function(option)
+		if type(option) == "table" then
+			CONFIG.TargetMode = option[1] or "玩家"
+		elseif type(option) == "string" then
+			CONFIG.TargetMode = option
+		end
+	end,
+})
+
+silentaim:CreateSlider({
+	Name = "子追fov大小",
+	Range = { 50, 200 },
+	Increment = 1,
+	CurrentValue = CONFIG.FovRadius,
+	Flag = "silentaimfov",
+	Callback = function(value)
+		CONFIG.FovRadius = tonumber(value) or 150
+		rebuildRing(CONFIG.FovRadius)
+	end,
+})
+
+silentaim:CreateSlider({
+	Name = "子追范围",
+	Range = { 100, 1000 },
+	Increment = 1,
+	CurrentValue = CONFIG.MaxDistance,
+	Flag = "silentaimrange",
+	Callback = function(value)
+		CONFIG.MaxDistance = tonumber(value) or 650
+	end,
+})
+
+
+local plr = Players.LocalPlayer
+
+local remotes = ReplicatedStorage:WaitForChild("GatheringRemotes", 20)
+local swing = remotes and remotes:WaitForChild("Swing", 10)
+local gained = remotes and remotes:WaitForChild("Gained", 10)
+
+if not swing or not gained then
+	return
+end
+
+local MAX_DISTANCE = 260
+local REACH_TOLERANCE = 2.5
+local MIN_SWING_GAP = 0.6
+local SWING_MARGIN = 0.08
+local MISS_LIMIT = 3
+local IGNORE_TIME = 4
+
+local PICK_WORDS = { "pickaxe", "icepick", "pick", "镐" }
+local AXE_WORDS = { "axe", "hatchet", "斧" }
+
+local chopEnabled = false
+local mineEnabled = false
+local running = true
+local connections = {}
+local gainedCount = 0
+local mainThread
+local lastSwing = 0
+local pendingNode = nil
+local pendingGains = 0
+local misses = 0
+local ignored = {}
+
+local function bind(signal, fn)
+	local conn = signal:Connect(fn)
+	table.insert(connections, conn)
+	return conn
+end
+
+bind(gained.OnClientEvent, function()
+	gainedCount = gainedCount + 1
+end)
+
+local function getCharacter()
+	local char = plr.Character
+	if not char or not char.Parent then
+		return nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp or hum.Health <= 0 then
+		return nil
+	end
+	return char, hum, hrp
+end
+
+local function matchAny(text, words)
+	if text == nil or text == "" then
+		return false
+	end
+	for _, word in ipairs(words) do
+		if string.find(text, word, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function getToolGatherFolders(char)
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if not tool or not tool.Parent then
+		return nil, nil
+	end
+
+	local folders = {}
+	local nameLower = string.lower(tool.Name)
+	local kindAttr = tool:GetAttribute("ToolType") or tool:GetAttribute("GatherType") or tool:GetAttribute("Category")
+	local attrLower = typeof(kindAttr) == "string" and string.lower(kindAttr) or ""
+
+	if chopEnabled then
+		if matchAny(nameLower, AXE_WORDS) or matchAny(attrLower, AXE_WORDS) or nameLower == "rock" or nameLower == "stone" or attrLower == "rock" then
+			table.insert(folders, "Trees")
+		end
+	end
+
+	if mineEnabled then
+		if matchAny(nameLower, PICK_WORDS) or matchAny(attrLower, PICK_WORDS) or nameLower == "rock" or nameLower == "stone" or attrLower == "rock" then
+			table.insert(folders, "Rocks")
+		end
+	end
+
+	if #folders == 0 then
+		return nil, nil
+	end
+
+	return tool, folders
+end
+
+local function hitPart(node)
+	local trunk = node:FindFirstChild("Trunk")
+	if trunk and trunk:IsA("BasePart") then
+		return trunk
+	end
+	for _, child in ipairs(node:GetChildren()) do
+		if child:IsA("BasePart") and child.Name ~= "WeakSpot" then
+			return child
+		end
+	end
+	return nil
+end
+
+local function critPoint(node)
+	local cf = node:GetAttribute("MarkCF")
+	if cf ~= nil and typeof(cf) == "CFrame" then
+		return cf.Position
+	end
+	local weak = node:FindFirstChild("WeakSpot")
+	if weak and weak:IsA("BasePart") then
+		return weak.Position
+	end
+	return nil
+end
+
+local function findTarget(hrp, tool, folders)
+	local reach = tonumber(tool:GetAttribute("Reach")) or 9
+	local bound = math.min(MAX_DISTANCE, reach + REACH_TOLERANCE)
+	if bound < 4 then
+		bound = 4
+	end
+
+	local now = os.clock()
+	local best, bestPart, bestDist
+
+	for _, folderName in ipairs(folders) do
+		local folder = workspace:FindFirstChild(folderName)
+		if folder then
+			for _, node in ipairs(folder:GetChildren()) do
+				if node:IsA("Model") and node:GetAttribute("Felled") ~= true then
+					local untilTime = ignored[node]
+					if not untilTime or untilTime <= now then
+						local part = hitPart(node)
+						if part then
+							local dist = (part.Position - hrp.Position).Magnitude
+							if dist <= bound and (not bestDist or dist < bestDist) then
+								bestDist = dist
+								best = node
+								bestPart = part
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return best, bestPart, bestDist
+end
+
+local function swingCooldown(tool)
+	local swingTime = tonumber(tool and tool:GetAttribute("SwingTime")) or 0.9
+	return math.max(swingTime, MIN_SWING_GAP) + SWING_MARGIN
+end
+
+local function swingWaitTime(char, tool)
+	local cooldown = swingCooldown(tool)
+	local waitLeft = lastSwing + cooldown - os.clock()
+	local at = char:GetAttribute("ToolSwingAt")
+	if typeof(at) == "number" then
+		local serverLeft = cooldown - (workspace:GetServerTimeNow() - at)
+		if serverLeft > waitLeft then
+			waitLeft = serverLeft
+		end
+	end
+	if waitLeft < 0 then
+		waitLeft = 0
+	end
+	return waitLeft
+end
+
+auto:CreateToggle({
+	Name = "自动砍树",
+	CurrentValue = false,
+	Flag = "RageAutoChopToggle",
+	Callback = function(value)
+		chopEnabled = value
+		if not chopEnabled and not mineEnabled then
+			pendingNode = nil
+			misses = 0
+		end
+	end,
+})
+
+auto:CreateToggle({
+	Name = "自动挖矿",
+	CurrentValue = false,
+	Flag = "RageAutoMineToggle",
+	Callback = function(value)
+		mineEnabled = value
+		if not chopEnabled and not mineEnabled then
+			pendingNode = nil
+			misses = 0
+		end
+	end,
+})
+
+mainThread = task.spawn(function()
+	while running do
+		if not chopEnabled and not mineEnabled then
+			task.wait(0.25)
+		else
+			local char, _, hrp = getCharacter()
+			if not hrp then
+				task.wait(0.4)
+			else
+				local tool, folders = getToolGatherFolders(char)
+				if not tool or not folders then
+					pendingNode = nil
+					misses = 0
+					task.wait(0.3)
+				else
+					local waitLeft = swingWaitTime(char, tool)
+					if waitLeft > 0 then
+						task.wait(math.min(waitLeft, 0.2))
+					else
+						if pendingNode then
+							if gainedCount ~= pendingGains then
+								misses = 0
+							else
+								misses = misses + 1
+								if misses >= MISS_LIMIT then
+									ignored[pendingNode] = os.clock() + IGNORE_TIME
+									misses = 0
+								end
+							end
+							pendingNode = nil
+						end
+
+						local node, part = findTarget(hrp, tool, folders)
+						if not node or not part then
+							task.wait(0.25)
+						else
+							local crit = critPoint(node)
+							local before = gainedCount
+							swing:FireServer(part, crit or part.Position, workspace:GetServerTimeNow(), crit ~= nil)
+							lastSwing = os.clock()
+							pendingNode = node
+							pendingGains = before
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+local espPlayersSvc = Players
+local espLp = espPlayersSvc.LocalPlayer
+local PlayerEspEnabled = false
+local AnimalEspEnabled = false
+
+local PlayerEspLoop = nil
+local PlayerObjects = {}
+local PlayerAddedConn = nil
+local PlayerRemovingConn = nil
+local lastPlayerTick = 0
+
+local AnimalFolderConnAdded = nil
+local AnimalFolderConnRemoved = nil
+local AnimalScanLoop = nil
+local AnimalObjects = {}
+
+local function getCombinedEspParent()
+	if type(gethui) == "function" then
+		local ok, res = pcall(gethui)
+		if ok and res then
+			return res
+		end
+	end
+	local okCore, coreRes = pcall(function()
+		return CoreGui
+	end)
+	if okCore and coreRes then
+		return coreRes
+	end
+	local pg = espLp and espLp:FindFirstChild("PlayerGui")
+	if pg then
+		return pg
+	end
+	return espLp and espLp:WaitForChild("PlayerGui", 5)
+end
+
+local function protectCombinedEspGui(inst)
+	if syn and type(syn.protect_gui) == "function" then
+		pcall(syn.protect_gui, inst)
+	elseif type(protectgui) == "function" then
+		pcall(protectgui, inst)
+	end
+end
+
+local function getCombinedAdornee(inst, deepSearch)
+	if not inst then
+		return nil
+	end
+	if inst:IsA("Model") then
+		return inst:FindFirstChild("HumanoidRootPart") or inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", deepSearch == true)
+	elseif inst:IsA("BasePart") then
+		return inst
+	end
+	return nil
+end
+
+local function getDistanceMeters(targetPos, originRoot)
+	if not targetPos or not originRoot or not originRoot.Parent then
+		return 0
+	end
+	return math.floor((targetPos - originRoot.Position).Magnitude + 0.5)
+end
+
+local function getPlayerDisplayTitle(targetPlr)
+	if not targetPlr then
+		return ""
+	end
+	if targetPlr.DisplayName and targetPlr.DisplayName ~= "" then
+		return targetPlr.DisplayName
+	end
+	return targetPlr.Name
+end
+
+local function createCombinedGui(adornee, textColor, maxDist, studsOffsetY, initialText)
+	local parent = getCombinedEspParent()
+	if not adornee or not adornee.Parent or not parent then
+		return nil, nil
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "CustomEspTag"
+	gui.Adornee = adornee
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = maxDist
+	gui.Size = UDim2.new(0, 110, 0, 22)
+	gui.StudsOffset = Vector3.new(0, studsOffsetY, 0)
+	protectCombinedEspGui(gui)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "EspLabel"
+	lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = textColor
+	lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	lbl.TextStrokeTransparency = 0.25
+	lbl.TextScaled = false
+	lbl.TextSize = 11
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = initialText or ""
+	lbl.Parent = gui
+
+	gui.Parent = parent
+	return gui, lbl
+end
+
+local function createCombinedHighlight(targetInst, fillColor, outlineColor)
+	local parent = getCombinedEspParent()
+	if not targetInst or not targetInst.Parent or not parent then
+		return nil
+	end
+	local hl = Instance.new("Highlight")
+	hl.Name = "CustomEspHighlight"
+	hl.Adornee = targetInst
+	hl.FillColor = fillColor
+	hl.FillTransparency = 0.5
+	hl.OutlineColor = outlineColor
+	hl.OutlineTransparency = 0
+	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	protectCombinedEspGui(hl)
+	hl.Parent = parent
+	return hl
+end
+
+local function removePlayerEspEntry(targetPlr)
+	local entry = PlayerObjects[targetPlr]
+	if entry then
+		if entry.Highlight then
+			pcall(function() entry.Highlight:Destroy() end)
+		end
+		if entry.Gui then
+			pcall(function() entry.Gui:Destroy() end)
+		end
+		PlayerObjects[targetPlr] = nil
+	end
+end
+
+local function clearPlayerEspMode()
+	if PlayerEspLoop then
+		PlayerEspLoop:Disconnect()
+		PlayerEspLoop = nil
+	end
+	if PlayerAddedConn then
+		PlayerAddedConn:Disconnect()
+		PlayerAddedConn = nil
+	end
+	if PlayerRemovingConn then
+		PlayerRemovingConn:Disconnect()
+		PlayerRemovingConn = nil
+	end
+	for targetPlr in pairs(PlayerObjects) do
+		removePlayerEspEntry(targetPlr)
+	end
+end
+
+local function ensurePlayerEspEntry(targetPlr)
+	if not targetPlr or not targetPlr.Parent or targetPlr == espLp then
+		return nil, nil
+	end
+	local char = targetPlr.Character
+	local root = getCombinedAdornee(char, false)
+	if not char or not root then
+		return nil, nil
+	end
+
+	local entry = PlayerObjects[targetPlr]
+	if not entry then
+		entry = {}
+		PlayerObjects[targetPlr] = entry
+	end
+
+	if entry.Character ~= char then
+		if entry.Highlight then
+			pcall(function() entry.Highlight:Destroy() end)
+			entry.Highlight = nil
+		end
+		if entry.Gui then
+			pcall(function() entry.Gui:Destroy() end)
+			entry.Gui = nil
+			entry.Label = nil
+		end
+		entry.Character = char
+	end
+
+	if not entry.Highlight or not entry.Highlight.Parent then
+		entry.Highlight = createCombinedHighlight(char, Color3.fromRGB(255, 45, 45), Color3.fromRGB(255, 70, 70))
+	else
+		entry.Highlight.Adornee = char
+		entry.Highlight.FillColor = Color3.fromRGB(255, 45, 45)
+		entry.Highlight.FillTransparency = 0.5
+		entry.Highlight.OutlineColor = Color3.fromRGB(255, 70, 70)
+		entry.Highlight.OutlineTransparency = 0
+	end
+
+	local myRoot = espLp and getCombinedAdornee(espLp.Character, false)
+	local dist = getDistanceMeters(root.Position, myRoot)
+	local initText = getPlayerDisplayTitle(targetPlr) .. " · " .. tostring(dist) .. "m"
+
+	if not entry.Gui or not entry.Gui.Parent then
+		local gui, lbl = createCombinedGui(root, Color3.fromRGB(255, 75, 75), 2000, 3.2, initText)
+		entry.Gui = gui
+		entry.Label = lbl
+	else
+		entry.Gui.Adornee = root
+		if entry.Label then
+			entry.Label.Text = initText
+		end
+	end
+
+	return root, entry
+end
+
+local function stepPlayerEspMode()
+	if not PlayerEspEnabled then
+		return
+	end
+	local myRoot = espLp and getCombinedAdornee(espLp.Character, false)
+	for _, targetPlr in ipairs(espPlayersSvc:GetPlayers()) do
+		if targetPlr ~= espLp then
+			local root, entry = ensurePlayerEspEntry(targetPlr)
+			if root and entry and entry.Label then
+				local dist = getDistanceMeters(root.Position, myRoot)
+				entry.Label.Text = getPlayerDisplayTitle(targetPlr) .. " · " .. tostring(dist) .. "m"
+			end
+		end
+	end
+	for targetPlr in pairs(PlayerObjects) do
+		if targetPlr == espLp or not targetPlr.Parent then
+			removePlayerEspEntry(targetPlr)
+		end
+	end
+end
+
+local function enablePlayerEspMode()
+	clearPlayerEspMode()
+	lastPlayerTick = os.clock()
+	stepPlayerEspMode()
+
+	PlayerAddedConn = espPlayersSvc.PlayerAdded:Connect(function(targetPlr)
+		if PlayerEspEnabled and targetPlr ~= espLp then
+			task.defer(function()
+				if PlayerEspEnabled and targetPlr ~= espLp then
+					ensurePlayerEspEntry(targetPlr)
+				end
+			end)
+		end
+	end)
+
+	PlayerRemovingConn = espPlayersSvc.PlayerRemoving:Connect(function(targetPlr)
+		removePlayerEspEntry(targetPlr)
+	end)
+
+	PlayerEspLoop = RunService.Heartbeat:Connect(function()
+		if not PlayerEspEnabled then
+			return
+		end
+		local now = os.clock()
+		if now - lastPlayerTick < 0.12 then
+			return
+		end
+		lastPlayerTick = now
+		stepPlayerEspMode()
+	end)
+end
+
+local function removeAnimalEspEntry(target)
+	local entry = AnimalObjects[target]
+	if entry then
+		if entry.Highlight then
+			pcall(function() entry.Highlight:Destroy() end)
+		end
+		if entry.Gui then
+			pcall(function() entry.Gui:Destroy() end)
+		end
+		AnimalObjects[target] = nil
+	end
+end
+
+local function clearAnimalEspMode()
+	if AnimalFolderConnAdded then
+		AnimalFolderConnAdded:Disconnect()
+		AnimalFolderConnAdded = nil
+	end
+	if AnimalFolderConnRemoved then
+		AnimalFolderConnRemoved:Disconnect()
+		AnimalFolderConnRemoved = nil
+	end
+	if AnimalScanLoop then
+		task.cancel(AnimalScanLoop)
+		AnimalScanLoop = nil
+	end
+	for target in pairs(AnimalObjects) do
+		removeAnimalEspEntry(target)
+	end
+end
+
+local function ensureAnimalEspEntry(target)
+	if not target or not target.Parent then
+		return
+	end
+	local adornee = getCombinedAdornee(target, true)
+	if not adornee then
+		return
+	end
+
+	local entry = AnimalObjects[target]
+	if not entry then
+		entry = {}
+		AnimalObjects[target] = entry
+	end
+
+	if not entry.Highlight or not entry.Highlight.Parent then
+		entry.Highlight = createCombinedHighlight(target, Color3.fromRGB(0, 255, 80), Color3.fromRGB(0, 220, 70))
+	end
+
+	local myRoot = espLp and getCombinedAdornee(espLp.Character, false)
+	local dist = getDistanceMeters(adornee.Position, myRoot)
+	local tagText = target.Name .. " · " .. tostring(dist) .. "m"
+
+	if not entry.Gui or not entry.Gui.Parent then
+		local gui, lbl = createCombinedGui(adornee, Color3.fromRGB(0, 255, 80), 1200, 2.2, tagText)
+		entry.Gui = gui
+		entry.Label = lbl
+	else
+		entry.Gui.Adornee = adornee
+		if entry.Label then
+			entry.Label.Text = tagText
+		end
+	end
+end
+
+local function scanAnimalsOnceMode()
+	local folder = workspace:FindFirstChild("Animals")
+	if not folder then
+		for target in pairs(AnimalObjects) do
+			removeAnimalEspEntry(target)
+		end
+		return
+	end
+	local seen = {}
+	for _, child in ipairs(folder:GetChildren()) do
+		seen[child] = true
+		ensureAnimalEspEntry(child)
+	end
+	for target in pairs(AnimalObjects) do
+		if not seen[target] or not target.Parent then
+			removeAnimalEspEntry(target)
+		end
+	end
+end
+
+local function enableAnimalEspMode()
+	clearAnimalEspMode()
+	scanAnimalsOnceMode()
+
+	local folder = workspace:FindFirstChild("Animals")
+	if folder then
+		AnimalFolderConnAdded = folder.ChildAdded:Connect(function(child)
+			if AnimalEspEnabled then
+				task.wait(0.05)
+				ensureAnimalEspEntry(child)
+			end
+		end)
+		AnimalFolderConnRemoved = folder.ChildRemoved:Connect(function(child)
+			removeAnimalEspEntry(child)
+		end)
+	end
+
+	AnimalScanLoop = task.spawn(function()
+		while AnimalEspEnabled do
+			task.wait(0.5)
+			if AnimalEspEnabled then
+				scanAnimalsOnceMode()
+			end
+		end
+	end)
+end
+
+esp:CreateToggle({
+	Name = "透视玩家",
+	CurrentValue = false,
+	Flag = "espplayer",
+	Callback = function(value)
+		PlayerEspEnabled = value
+		if value then
+			enablePlayerEspMode()
+		else
+			clearPlayerEspMode()
+		end
+	end
+})
+
+esp:CreateToggle({
+	Name = "透视动物",
+	CurrentValue = false,
+	Flag = "espanim",
+	Callback = function(value)
+		AnimalEspEnabled = value
+		if value then
+			enableAnimalEspMode()
+		else
+			clearAnimalEspMode()
+		end
+	end
+})
+
+
+local plr = Players.LocalPlayer
+local defMode = plr.CameraMode
+local defMinZoom = plr.CameraMinZoomDistance
+local defMaxZoom = plr.CameraMaxZoomDistance
+local camConn = nil
+
+local function enableForceThirdPerson()
+	if camConn then
+		camConn:Disconnect()
+		camConn = nil
+	end
+	camConn = RunService.RenderStepped:Connect(function()
+		local p = Players.LocalPlayer
+		if p then
+			p.CameraMode = Enum.CameraMode.Classic
+			if p.CameraMinZoomDistance < 3 then
+				p.CameraMinZoomDistance = 3
+			end
+			if p.CameraMaxZoomDistance < 50 then
+				p.CameraMaxZoomDistance = 50
+			end
+		end
+	end)
+end
+
+local function disableForceThirdPerson()
+	if camConn then
+		camConn:Disconnect()
+		camConn = nil
+	end
+	local p = Players.LocalPlayer
+	if p then
+		p.CameraMode = defMode
+		p.CameraMinZoomDistance = defMinZoom
+		p.CameraMaxZoomDistance = defMaxZoom
+	end
+end
+
+author:CreateToggle({
+	Name = "第三人称",
+	CurrentValue = false,
+	Flag = "thirdperson",
+	Callback = function(value)
+		if value then
+			enableForceThirdPerson()
+		else
+			disableForceThirdPerson()
+		end
+	end
+})
+SettingsTab:CreateConfigManager({ Name = "Configs", Side = "Left" })
+SettingsTab:CreateThemeManager({ Name = "Themes", Side = "Right" })
