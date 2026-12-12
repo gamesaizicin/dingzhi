@@ -281,10 +281,55 @@ local function getMyRoot()
 	return nil
 end
 
+local rangedCache = setmetatable({}, { __mode = "k" })
+
+local function isRangedWeapon(tool)
+	if not tool or not tool:IsA("Tool") then
+		return false
+	end
+	local now = os.clock()
+	local cached = rangedCache[tool]
+	if cached then
+		if cached.value then
+			return true
+		end
+		if now - cached.time < 0.5 then
+			return false
+		end
+	end
+	local value = false
+	if tool:GetAttribute("GunId") ~= nil
+		or tool:GetAttribute("BowStyle") ~= nil
+		or tool:GetAttribute("Loaded") ~= nil
+		or type(tool:GetAttribute("AmmoItem")) == "string" then
+		value = true
+	else
+		local bulletSpeed = tool:GetAttribute("BulletSpeed")
+		if type(bulletSpeed) == "number" and bulletSpeed > 0 then
+			value = true
+		elseif tool:FindFirstChild("ArrowHVPoint", true) then
+			value = true
+		elseif firearmsModels then
+			local displayName = tool:GetAttribute("DisplayName")
+			if firearmsModels:FindFirstChild(tool.Name) ~= nil then
+				value = true
+			elseif type(displayName) == "string" and firearmsModels:FindFirstChild(displayName) ~= nil then
+				value = true
+			end
+		end
+	end
+	rangedCache[tool] = { value = value, time = now }
+	return value
+end
+
 local function getEquippedWeapon()
 	local character = localPlayer.Character
 	if not character then return nil end
-	return character:FindFirstChildOfClass("Tool")
+	local tool = character:FindFirstChildOfClass("Tool")
+	if isRangedWeapon(tool) then
+		return tool
+	end
+	return nil
 end
 
 local function getEyePosition()
@@ -1150,6 +1195,7 @@ local CONFIG = {
 	RayStepMin = 0.05,
 	RayStepMax = 250,
 	TargetOrder = { "Players", "Animals" },
+	BeamEnabled = false,
 }
 
 local COLOR_IDLE = Color3.fromRGB(220, 224, 230)
@@ -1564,6 +1610,267 @@ local function redirectVector(origin, direction)
 	return delta.Unit * newMag
 end
 
+local requestTrajectory
+local clearTrajectories
+
+do
+	local RunService = game:GetService("RunService")
+	local wsp = workspace
+
+	local TEX = "rbxassetid://7151778302"
+	local BWID = 1.6
+	local TLEN = 0.45
+	local TSPD = 5
+	local TLIFE = 2.5
+	local LCM = Color3.fromRGB(120, 110, 255)
+	local LCC = Color3.fromRGB(215, 210, 255)
+	local MAX_TRAILS = 48
+	local MIN_INTERVAL = 0.03
+
+	local folder = Instance.new("Folder")
+	folder.Name = "BallisticBeam"
+	folder.Parent = wsp
+
+	local trails = {}
+	local pending = nil
+	local lastSpawn = 0
+
+	local beamRayParams = RaycastParams.new()
+	beamRayParams.FilterType = Enum.RaycastFilterType.Exclude
+	beamRayParams.IgnoreWater = true
+
+	local muzzleTool = nil
+	local muzzlePart = nil
+	local muzzleAttachment = nil
+
+	local viewModel = nil
+	local viewMuzzlePart = nil
+	local viewMuzzleAttachment = nil
+
+	local function findViewModelMuzzle()
+		local camera = wsp.CurrentCamera
+		if camera == nil then
+			return nil
+		end
+		local model = camera:FindFirstChild("FirearmsViewmodel")
+		if model == nil then
+			viewModel = nil
+			viewMuzzlePart = nil
+			viewMuzzleAttachment = nil
+			return nil
+		end
+		if model ~= viewModel then
+			viewModel = model
+			viewMuzzlePart = nil
+			viewMuzzleAttachment = nil
+			for _, descendant in ipairs(model:GetDescendants()) do
+				if descendant.Name == "Muzzle" then
+					if descendant:IsA("BasePart") then
+						viewMuzzlePart = descendant
+						break
+					elseif descendant:IsA("Attachment") then
+						viewMuzzleAttachment = descendant
+					end
+				end
+			end
+		end
+		if viewMuzzlePart ~= nil and viewMuzzlePart.Parent ~= nil then
+			return viewMuzzlePart.Position
+		end
+		if viewMuzzleAttachment ~= nil and viewMuzzleAttachment.Parent ~= nil then
+			return viewMuzzleAttachment.WorldPosition
+		end
+		return nil
+	end
+
+	local function findMuzzle(tool)
+		if tool == muzzleTool then
+			return muzzlePart, muzzleAttachment
+		end
+		muzzleTool = tool
+		muzzlePart = nil
+		muzzleAttachment = nil
+		if tool == nil then
+			return nil, nil
+		end
+		local exact = tool:FindFirstChild("Muzzle", true)
+		if exact ~= nil then
+			if exact:IsA("BasePart") then
+				muzzlePart = exact
+			elseif exact:IsA("Attachment") then
+				muzzleAttachment = exact
+			end
+		end
+		if muzzlePart == nil and muzzleAttachment == nil then
+			for _, descendant in ipairs(tool:GetDescendants()) do
+				if descendant:IsA("BasePart") and string.find(string.lower(descendant.Name), "muzzle", 1, true) then
+					muzzlePart = descendant
+					break
+				end
+			end
+		end
+		if muzzlePart == nil and muzzleAttachment == nil then
+			for _, descendant in ipairs(tool:GetDescendants()) do
+				if descendant:IsA("Attachment") and string.find(string.lower(descendant.Name), "muzzle", 1, true) then
+					muzzleAttachment = descendant
+					break
+				end
+			end
+		end
+		return muzzlePart, muzzleAttachment
+	end
+
+	local function muzzlePosition(tool)
+		local viewPos = findViewModelMuzzle()
+		if viewPos ~= nil then
+			return viewPos
+		end
+		local part, attachment = findMuzzle(tool)
+		if part ~= nil and part.Parent ~= nil then
+			return part.Position
+		end
+		if attachment ~= nil and attachment.Parent ~= nil then
+			return attachment.WorldPosition
+		end
+		local base = tool and (tool:FindFirstChild("GunRoot") or tool:FindFirstChild("Handle"))
+		if base ~= nil and base:IsA("BasePart") then
+			return (base.CFrame * CFrame.new(0, 0, -base.Size.Z * 0.5)).Position
+		end
+		return nil
+	end
+
+	local function makeBeam(a1, a2, color, w0, w1, trans)
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a1
+		beam.Attachment1 = a2
+		beam.Color = ColorSequence.new(color)
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.FaceCamera = true
+		beam.Segments = 1
+		beam.CurveSize0 = 0
+		beam.CurveSize1 = 0
+		beam.Width0 = w0
+		beam.Width1 = w1
+		beam.Texture = TEX
+		beam.TextureMode = Enum.TextureMode.Wrap
+		beam.TextureLength = TLEN
+		beam.TextureSpeed = TSPD
+		beam.Transparency = NumberSequence.new(trans)
+		beam.Parent = folder
+		return beam
+	end
+
+	local function destroyTrail(trail)
+		for _, beam in ipairs(trail.beams) do
+			beam:Destroy()
+		end
+		for _, attachment in ipairs(trail.attachments) do
+			attachment:Destroy()
+		end
+	end
+
+	local function spawnBeam(origin, endpos)
+		local a1 = Instance.new("Attachment")
+		a1.Name = "BeamStart"
+		a1.WorldPosition = origin
+		a1.Parent = folder
+		local a2 = Instance.new("Attachment")
+		a2.Name = "BeamEnd"
+		a2.WorldPosition = endpos
+		a2.Parent = folder
+		local beams = {
+			makeBeam(a1, a2, LCM, BWID, BWID * 0.25, 0.15),
+			makeBeam(a1, a2, LCC, BWID * 0.45, BWID * 0.1, 0.45),
+		}
+		trails[#trails + 1] = { attachments = { a1, a2 }, beams = beams, born = os.clock() }
+	end
+
+	local function buildTrail(targetPos)
+		local character = player.Character
+		if character == nil then
+			return
+		end
+		local tool = character:FindFirstChildOfClass("Tool")
+		if tool == nil then
+			return
+		end
+		local origin = muzzlePosition(tool)
+		if origin == nil then
+			return
+		end
+		local delta = targetPos - origin
+		if delta.Magnitude < 1 then
+			return
+		end
+		local endPos = targetPos
+		beamRayParams.FilterDescendantsInstances = { character }
+		local hit = wsp:Raycast(origin, delta, beamRayParams)
+		if hit ~= nil then
+			endPos = hit.Position
+		end
+		while #trails >= MAX_TRAILS do
+			local oldest = table.remove(trails, 1)
+			if oldest ~= nil then
+				destroyTrail(oldest)
+			end
+		end
+		spawnBeam(origin, endPos)
+	end
+
+	requestTrajectory = function(pos)
+		if typeof(pos) ~= "Vector3" then
+			return
+		end
+		pending = pos
+	end
+
+	clearTrajectories = function()
+		pending = nil
+		for i = #trails, 1, -1 do
+			local trail = trails[i]
+			if trail ~= nil then
+				destroyTrail(trail)
+			end
+			trails[i] = nil
+		end
+	end
+
+	RunService.Heartbeat:Connect(function()
+		local targetPos = pending
+		pending = nil
+		if targetPos ~= nil and CONFIG.BeamEnabled and CONFIG.Enabled then
+			local now = os.clock()
+			if now - lastSpawn >= MIN_INTERVAL then
+				lastSpawn = now
+				local ok, err = pcall(buildTrail, targetPos)
+				if not ok then
+					warn("[子追弹道] " .. tostring(err))
+				end
+			end
+		end
+		if #trails > 0 then
+			local clock = os.clock()
+			for i = #trails, 1, -1 do
+				local trl = trails[i]
+				local e = (clock - trl.born) / TLIFE
+				if e >= 1 then
+					destroyTrail(trl)
+					trails[i] = trails[#trails]
+					trails[#trails] = nil
+				else
+					local fade = 1 - e
+					for _, beam in ipairs(trl.beams) do
+						beam.Width0 = BWID * fade * 1.4
+						beam.Width1 = BWID * fade * 0.3
+						beam.Transparency = NumberSequence.new(math.clamp(1 - fade * 1.6, 0, 1))
+					end
+				end
+			end
+		end
+	end)
+end
+
 local mt = getrawmetatable(game)
 local originalNamecall = mt.__namecall
 local ourNamecall
@@ -1579,6 +1886,9 @@ ourNamecall = newcclosure(function(self, ...)
 		if method == "FireServer" then
 			local kind = REMOTE_KIND[self]
 			if kind ~= nil then
+				if kind == "fire" and CONFIG.BeamEnabled and requestTrajectory ~= nil then
+					requestTrajectory(state.targetPos)
+				end
 				local args = table.pack(...)
 				local changed = false
 				if kind == "fire" then
@@ -1746,7 +2056,17 @@ silentaim:CreateToggle({
 		end
 	end,
 })
-
+silentaim:CreateToggle({
+	Name = "子追弹道可视化",
+	CurrentValue = false,
+	Flag = "silentaimbeam",
+	Callback = function(value)
+		CONFIG.BeamEnabled = value == true
+		if not CONFIG.BeamEnabled and clearTrajectories ~= nil then
+			clearTrajectories()
+		end
+	end,
+})
 silentaim:CreateDropdown({
 	Name = "子追目标",
 	Options = { "玩家", "动物", "全部" },
@@ -1784,7 +2104,6 @@ silentaim:CreateSlider({
 		CONFIG.MaxDistance = tonumber(value) or 650
 	end,
 })
-
 
 local plr = Players.LocalPlayer
 
