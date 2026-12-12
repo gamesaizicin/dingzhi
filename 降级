@@ -1,3 +1,4 @@
+--哦 你还知道翻链接太超纲了 要skid或者暴露这份源码就去吧 国人制作圈环境也就这坨shit样了
 if not game:IsLoaded() then
     game.Loaded:Wait()
 end
