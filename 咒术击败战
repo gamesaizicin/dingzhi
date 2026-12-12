@@ -2568,6 +2568,7 @@ local function ensureHook()
 	return true
 end
 
+
 local oi = { f = false, al = 5 }
 
 do
@@ -2770,34 +2771,14 @@ do
 			end)
 		end
 
-		local function pw(bh)
-			if bh.Name == "WeeklyGojo" then
-				return true
-			end
-			local zlo = string.lower(bh.Name)
-			if string.find(zlo, "boss", 1, true) then
-				return true
-			end
-			local px, py = pcall(function()
-				return bh:GetTags()
-			end)
-			if px and type(py) == "table" then
-				for v, pz in ipairs(py) do
-					if string.find(string.lower(tostring(pz)), "boss", 1, true) then
-						return true
-					end
-				end
-			end
-			for v, y in ipairs({ "Boss", "IsBoss", "boss", "BossNPC", "BossHealth" }) do
-				if bh:GetAttribute(y) ~= nil then
-					return true
-				end
-			end
-			return false
-		end
-
 		local function qn(bh, ai)
-			if not bh:IsA("Model") or bh == ai or pl[bh.Name] then
+			local blocked = false
+			pcall(function()
+				if pl and pl[bh.Name] then
+					blocked = true
+				end
+			end)
+			if not bh or not bh:IsA("Model") or bh == ai or blocked then
 				return nil, nil
 			end
 			if ai and bh:IsDescendantOf(ai) then
@@ -2828,50 +2809,44 @@ do
 			qk_lastScan = now
 			jo, ox, gi = nil, nil, nil
 			local ai = lp.Character
-			local ag = ai and ai:FindFirstChild("HumanoidRootPart")
-			local bf, qb, qh_hum, qh_root = nil, nil, nil, nil
-			for v, bh in ipairs(workspace:GetDescendants()) do
-				local bj, bi = qn(bh, ai)
+			local lv = workspace:FindFirstChild("Living")
+			local wm = lv and lv:FindFirstChild("WeeklyMeguna")
+			if wm then
+				local bj, bi = qn(wm, ai)
 				if bj and bi then
-					local al = ag and (bi.Position - ag.Position).Magnitude or 0
-					local qc = al
-					if ok.oq and pw(bh) then
-						qc = qc - 1000000
-					end
-					if not qb or qc < qb then
-						bf, qb, qh_hum, qh_root = bh, qc, bj, bi
-					end
+					jo, ox, gi = wm, bj, bi
 				end
 			end
-			if bf then
-				jo = bf
-				ox = qh_hum
-				gi = qh_root
+		end
+
+		local function qo_sole(bj, bi)
+			local hipHeight = bj and bj.HipHeight or 0
+			local soleY
+			if hipHeight > 0 then
+				soleY = bi.Position.Y - hipHeight - (bi.Size.Y * 0.5)
+			else
+				soleY = bi.Position.Y - (bi.Size.Y * 0.5) - 2
 			end
+			return Vector3.new(bi.Position.X, soleY, bi.Position.Z)
 		end
 
 		local function qo(bj, bi)
-			local footY = bi.Position.Y
-			local hipHeight = bj and bj.HipHeight or 0
-			if hipHeight > 0 then
-				footY = bi.Position.Y - hipHeight - 1.5
-			else
-				local halfY = bi.Size.Y * 0.5
-				footY = bi.Position.Y - halfY - 1.5
-			end
-			return Vector3.new(bi.Position.X, footY, bi.Position.Z)
+			local solePos = qo_sole(bj, bi)
+			local dist = tonumber(ok.al) or 5
+			return Vector3.new(solePos.X, solePos.Y - dist, solePos.Z)
 		end
 
 		local function qd(ag, fk)
-			local fl = (fk - ag.Position) * Vector3.new(1, 0, 1)
+			local fl = fk - ag.Position
 			if fl.Magnitude < 0.05 then
 				return
 			end
-			local qe = math.atan2(-fl.X, -fl.Z)
-			local qf = CFrame.new(ag.Position) * CFrame.Angles(0, qe, 0)
-			if ag.CFrame.LookVector:Dot(qf.LookVector) < 0.995 then
-				ag.CFrame = qf
+			local dir = fl.Unit
+			local up = Vector3.new(0, 1, 0)
+			if math.abs(dir:Dot(up)) > 0.99 then
+				up = Vector3.new(0, 0, -1)
 			end
+			ag.CFrame = CFrame.lookAt(ag.Position, fk, up)
 		end
 
 		oz(rn.Heartbeat, function()
@@ -2885,17 +2860,21 @@ do
 				pc()
 				return
 			end
+			local solePos = qo_sole(ox, bi)
 			if ok.om then
 				local footPos = qo(ox, bi)
-				local targetCFrame = CFrame.lookAt(footPos, Vector3.new(bi.Position.X, footPos.Y, bi.Position.Z))
-				ag.CFrame = targetCFrame
+				if ok.on then
+					local dir = (solePos - footPos).Unit
+					local up = math.abs(dir:Dot(Vector3.new(0, 1, 0))) > 0.99 and Vector3.new(0, 0, -1) or Vector3.new(0, 1, 0)
+					ag.CFrame = CFrame.lookAt(footPos, solePos, up)
+				else
+					local yaw = select(2, ag.CFrame:ToOrientation())
+					ag.CFrame = CFrame.new(footPos) * CFrame.Angles(0, yaw, 0)
+				end
 				ag.AssemblyLinearVelocity = Vector3.zero
 				ag.AssemblyAngularVelocity = Vector3.zero
-				if ok.on then
-					qd(ag, bi.Position)
-				end
 			elseif ok.on then
-				qd(ag, bi.Position)
+				qd(ag, solePos)
 			end
 			if ok.on then
 				bj.AutoRotate = false
