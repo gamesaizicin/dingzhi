@@ -2819,34 +2819,24 @@ do
 			end
 		end
 
-		local function qo_sole(bj, bi)
-			local hipHeight = bj and bj.HipHeight or 0
-			local soleY
-			if hipHeight > 0 then
-				soleY = bi.Position.Y - hipHeight - (bi.Size.Y * 0.5)
-			else
-				soleY = bi.Position.Y - (bi.Size.Y * 0.5) - 2
-			end
-			return Vector3.new(bi.Position.X, soleY, bi.Position.Z)
-		end
-
 		local function qo(bj, bi)
-			local solePos = qo_sole(bj, bi)
 			local dist = tonumber(ok.al) or 5
-			return Vector3.new(solePos.X, solePos.Y - dist, solePos.Z)
+			local flatLook = Vector3.new(bi.CFrame.LookVector.X, 0, bi.CFrame.LookVector.Z)
+			local backDir = flatLook.Magnitude > 0.001 and (-flatLook.Unit) or Vector3.new(0, 0, 1)
+			local backPos = bi.Position + backDir * dist
+			return Vector3.new(backPos.X, bi.Position.Y, backPos.Z)
 		end
 
 		local function qd(ag, fk)
-			local fl = fk - ag.Position
+			local fl = (fk - ag.Position) * Vector3.new(1, 0, 1)
 			if fl.Magnitude < 0.05 then
 				return
 			end
-			local dir = fl.Unit
-			local up = Vector3.new(0, 1, 0)
-			if math.abs(dir:Dot(up)) > 0.99 then
-				up = Vector3.new(0, 0, -1)
+			local qe = math.atan2(-fl.X, -fl.Z)
+			local qf = CFrame.new(ag.Position) * CFrame.Angles(0, qe, 0)
+			if ag.CFrame.LookVector:Dot(qf.LookVector) < 0.995 then
+				ag.CFrame = qf
 			end
-			ag.CFrame = CFrame.lookAt(ag.Position, fk, up)
 		end
 
 		oz(rn.Heartbeat, function()
@@ -2860,21 +2850,25 @@ do
 				pc()
 				return
 			end
-			local solePos = qo_sole(ox, bi)
 			if ok.om then
-				local footPos = qo(ox, bi)
+				local backPos = qo(ox, bi)
 				if ok.on then
-					local dir = (solePos - footPos).Unit
-					local up = math.abs(dir:Dot(Vector3.new(0, 1, 0))) > 0.99 and Vector3.new(0, 0, -1) or Vector3.new(0, 1, 0)
-					ag.CFrame = CFrame.lookAt(footPos, solePos, up)
+					local fl = (bi.Position - backPos) * Vector3.new(1, 0, 1)
+					if fl.Magnitude >= 0.05 then
+						local qe = math.atan2(-fl.X, -fl.Z)
+						ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, qe, 0)
+					else
+						local yaw = select(2, ag.CFrame:ToOrientation())
+						ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
+					end
 				else
 					local yaw = select(2, ag.CFrame:ToOrientation())
-					ag.CFrame = CFrame.new(footPos) * CFrame.Angles(0, yaw, 0)
+					ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
 				end
 				ag.AssemblyLinearVelocity = Vector3.zero
 				ag.AssemblyAngularVelocity = Vector3.zero
 			elseif ok.on then
-				qd(ag, solePos)
+				qd(ag, bi.Position)
 			end
 			if ok.on then
 				bj.AutoRotate = false
@@ -3491,7 +3485,7 @@ qk:CreateToggle({
 })
 
 qk:CreateSlider({
-	Name = "跟boss脚底距离",
+	Name = "传送boss背后距离",
 	Range = { 1, 60 },
 	Increment = 1,
 	CurrentValue = 5,
