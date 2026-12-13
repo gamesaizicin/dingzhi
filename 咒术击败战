@@ -2569,6 +2569,7 @@ local function ensureHook()
 end
 
 
+
 local oi = { f = false, al = 5 }
 
 do
@@ -2584,6 +2585,7 @@ do
 		de = require(rs.Shared.Enums.Movement.DirectionEnum)
 	end)
 	if oj then
+		local q = rs:WaitForChild("ByteNetReliable")
 		local zh = 0.6
 		local ok = {
 			ol = false,
@@ -2643,7 +2645,7 @@ do
 			end
 			ov = true
 			pcall(function()
-				ip.Attack.send({ pe = true })
+				q:FireServer(buffer.fromstring("a\001"))
 			end)
 		end
 
@@ -2653,7 +2655,7 @@ do
 			end
 			ov = false
 			pcall(function()
-				ip.Attack.send({ pe = false })
+				q:FireServer(buffer.fromstring("a\000"))
 			end)
 		end
 
@@ -2803,16 +2805,15 @@ do
 		end
 
 		local function qk_getTargetModel()
-	local lv = workspace:FindFirstChild("Living")
-	if not lv then
-		return nil
-	end
-	if qk_targetMode == "小兵" then
-		return lv:FindFirstChild("HumanoidFighter") or lv:FindFirstChild("EliteHumanoidFighter")
-	end
-	return lv:FindFirstChild("WeeklyMeguna")
-end
-
+			local lv = workspace:FindFirstChild("Living")
+			if not lv then
+				return nil
+			end
+			if qk_targetMode == "小兵" then
+				return lv:FindFirstChild("HumanoidFighter") or lv:FindFirstChild("EliteHumanoidFighter")
+			end
+			return lv:FindFirstChild("WeeklyMeguna")
+		end
 
 		local function qa(force)
 			local now = os.clock()
@@ -2981,6 +2982,11 @@ end
 					end
 					if ok.oo then
 						pd()
+						task.delay(0.05, function()
+							if ov then
+								pf()
+							end
+						end)
 					elseif ov then
 						pf()
 					end
@@ -3451,6 +3457,223 @@ do
 	end
 end
 
+do
+    local nc = false
+    local nccon
+
+    local function setcol(chr, st)
+        for _, v in ipairs(chr:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.CanCollide = st
+            end
+        end
+    end
+
+    local function ennc()
+        local chr = lp.Character
+        if not chr then return end
+
+        setcol(chr, false)
+
+        if nccon then
+            nccon:Disconnect()
+        end
+
+        nccon = rn.Stepped:Connect(function()
+            if not nc then return end
+            local c = lp.Character
+            if c then
+                for _, v in ipairs(c:GetDescendants()) do
+                    if v:IsA("BasePart") then
+                        v.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+
+    local function disnc()
+        if nccon then
+            nccon:Disconnect()
+            nccon = nil
+        end
+
+        local chr = lp.Character
+        if chr then
+            setcol(chr, true)
+        end
+    end
+
+    local cadcon = nil
+
+    function Feature.startNoclip()
+        if nc then
+            return
+        end
+        nc = true
+        cadcon = lp.CharacterAdded:Connect(function()
+            if nc then
+                task.wait(0.2)
+                ennc()
+            end
+        end)
+        ennc()
+    end
+
+    function Feature.stopNoclip()
+        if not nc then
+            return
+        end
+        nc = false
+        if cadcon then
+            cadcon:Disconnect()
+            cadcon = nil
+        end
+        disnc()
+    end
+end
+
+
+do
+    local tpw = false
+    local tpws = 30
+
+    function Feature.startSpeed()
+        if tpw then
+            return
+        end
+        tpw = true
+        spawn(function()
+            while tpw do
+                local chr = lp.Character or lp.CharacterAdded:Wait()
+                local hrp = chr:FindFirstChild("HumanoidRootPart")
+                local hum = chr:FindFirstChildWhichIsA("Humanoid")
+                local dt = rn.Heartbeat:Wait()
+                if hrp and hum and hum.MoveDirection.Magnitude > 0 then
+                    hrp.CFrame = hrp.CFrame + (hum.MoveDirection * tpws * dt)
+                end
+            end
+        end)
+    end
+
+    function Feature.stopSpeed()
+        tpw = false
+    end
+
+    function Feature.setWalkSpeed(val)
+        tpws = val
+    end
+end
+
+
+do
+	local fl = false
+
+	function Feature.startFly()
+		if fl then
+			return
+		end
+		fl = true
+		loadstring("\108\111\97\100\115\116\114\105\110\103\40\103\97\109\101\58\72\116\116\112\71\101\116\34\104\116\116\112\115\58\47\47\112\97\115\116\101\98\105\110\46\99\111\109\47\114\97\119\47\83\76\120\100\97\75\112\119\34\41\40\41\10")()
+	end
+
+	function Feature.stopFly()
+		if not fl then
+			return
+		end
+		fl = false
+		pcall(function()
+			nowe = false
+			tpwalking = false
+			local chr = lp.Character
+			if chr then
+				local hum = chr:FindFirstChildOfClass("Humanoid")
+				if hum then
+					hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Flying, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Landed, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Running, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.RunningNoPhysics, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.StrafingNoPhysics, true)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+					hum:ChangeState(Enum.HumanoidStateType.RunningNoPhysics)
+				end
+				local ani = chr:FindFirstChild("Animate")
+				if ani then
+					ani.Disabled = false
+				end
+			end
+			local pgui = lp:FindFirstChild("PlayerGui")
+			if pgui then
+				local mn = pgui:FindFirstChild("main")
+				if mn then
+					mn:Destroy()
+				end
+			end
+		end)
+	end
+end
+
+
+local LocalGroup = MainTab:AddLeftGroupbox({ Name = "本地" })
+
+LocalGroup:CreateToggle({
+	Name = "速度",
+	CurrentValue = false,
+	Flag = "SpeedToggle",
+	Callback = function(val)
+		if val then
+			Feature.startSpeed()
+		else
+			Feature.stopSpeed()
+		end
+	end,
+})
+
+LocalGroup:CreateSlider({
+	Name = "速度更改",
+	Range = { 0, 100 },
+	Increment = 1,
+	CurrentValue = 30,
+	Flag = "SpeedValue",
+	Callback = function(val)
+		Feature.setWalkSpeed(val)
+	end,
+})
+
+LocalGroup:CreateToggle({
+	Name = "穿墙",
+	CurrentValue = false,
+	Flag = "NoclipToggle",
+	Callback = function(val)
+		if val then
+			Feature.startNoclip()
+		else
+			Feature.stopNoclip()
+		end
+	end,
+})
+
+LocalGroup:CreateToggle({
+	Name = "飞行",
+	CurrentValue = false,
+	Flag = "FlyToggle",
+	Callback = function(val)
+		if val then
+			Feature.startFly()
+		else
+			Feature.stopFly()
+		end
+	end,
+})
 
 local qk = mt:AddLeftGroupbox({ Name = "自动格挡", Icon = "shield" })
 
