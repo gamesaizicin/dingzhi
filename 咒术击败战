@@ -3623,7 +3623,7 @@ do
 end
 
 
-local LocalGroup = MainTab:AddLeftGroupbox({ Name = "本地" })
+local LocalGroup = mt:AddLeftGroupbox({ Name = "本地" })
 
 LocalGroup:CreateToggle({
 	Name = "速度",
