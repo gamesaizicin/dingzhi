@@ -43,3 +43,10 @@ Buttons:CreateButton({
         Window:Destroy()
     end,
 })
+Buttons:CreateButton({
+    Name = "最强战场",
+    Callback = function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/dingzhi/refs/heads/main/tsb"))()
+        Window:Destroy()
+    end,
+})
