@@ -2604,6 +2604,7 @@ do
 		local qj_cache = {}
 		local qk_lastScan = 0
 		local qm_scanInterval = 0.25
+		local qk_targetMode = "boss"
 
 		local function oz(pa, en)
 			local aw = pa:Connect(en)
@@ -2801,6 +2802,17 @@ do
 			return nil, nil
 		end
 
+		local function qk_getTargetModel()
+			local lv = workspace:FindFirstChild("Living")
+			if not lv then
+				return nil
+			end
+			if qk_targetMode == "小兵" then
+				return lv:FindFirstChild("HumanoidFighter")
+			end
+			return lv:FindFirstChild("WeeklyMeguna")
+		end
+
 		local function qa(force)
 			local now = os.clock()
 			if not force and (now - qk_lastScan) < qm_scanInterval and jo and ox and gi and ox.Health > 0 and gi.Parent then
@@ -2809,8 +2821,7 @@ do
 			qk_lastScan = now
 			jo, ox, gi = nil, nil, nil
 			local ai = lp.Character
-			local lv = workspace:FindFirstChild("Living")
-			local wm = lv and lv:FindFirstChild("WeeklyMeguna")
+			local wm = qk_getTargetModel()
 			if wm then
 				local bj, bi = qn(wm, ai)
 				if bj and bi then
@@ -2839,6 +2850,59 @@ do
 			end
 		end
 
+		local function qk_calcMinionFootPos(bj, bi)
+			local dist = tonumber(ok.al) or 5
+			local hipHeight = bj and bj.HipHeight or 0
+			local footY
+			if hipHeight > 0 then
+				footY = bi.Position.Y - hipHeight - (bi.Size.Y * 0.5)
+			else
+				footY = bi.Position.Y - (bi.Size.Y * 0.5) - 2
+			end
+			return Vector3.new(bi.Position.X, footY - dist, bi.Position.Z)
+		end
+
+		local function qk_stepTargetTrack(ai, bj, ag, bi)
+			if qk_targetMode == "小兵" then
+				local footPos = qk_calcMinionFootPos(ox, bi)
+				if ok.om then
+					if ok.on then
+						local dir = (bi.Position - footPos).Unit
+						local up = math.abs(dir:Dot(Vector3.new(0, 1, 0))) > 0.99 and Vector3.new(0, 0, -1) or Vector3.new(0, 1, 0)
+						ag.CFrame = CFrame.lookAt(footPos, bi.Position, up)
+					else
+						local yaw = select(2, ag.CFrame:ToOrientation())
+						ag.CFrame = CFrame.new(footPos) * CFrame.Angles(0, yaw, 0)
+					end
+					ag.AssemblyLinearVelocity = Vector3.zero
+					ag.AssemblyAngularVelocity = Vector3.zero
+				elseif ok.on then
+					qd(ag, bi.Position)
+				end
+			else
+				if ok.om then
+					local backPos = qo(ox, bi)
+					if ok.on then
+						local fl = (bi.Position - backPos) * Vector3.new(1, 0, 1)
+						if fl.Magnitude >= 0.05 then
+							local qe = math.atan2(-fl.X, -fl.Z)
+							ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, qe, 0)
+						else
+							local yaw = select(2, ag.CFrame:ToOrientation())
+							ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
+						end
+					else
+						local yaw = select(2, ag.CFrame:ToOrientation())
+						ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
+					end
+					ag.AssemblyLinearVelocity = Vector3.zero
+					ag.AssemblyAngularVelocity = Vector3.zero
+				elseif ok.on then
+					qd(ag, bi.Position)
+				end
+			end
+		end
+
 		oz(rn.Heartbeat, function()
 			if not ok.ol then
 				pc()
@@ -2850,26 +2914,7 @@ do
 				pc()
 				return
 			end
-			if ok.om then
-				local backPos = qo(ox, bi)
-				if ok.on then
-					local fl = (bi.Position - backPos) * Vector3.new(1, 0, 1)
-					if fl.Magnitude >= 0.05 then
-						local qe = math.atan2(-fl.X, -fl.Z)
-						ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, qe, 0)
-					else
-						local yaw = select(2, ag.CFrame:ToOrientation())
-						ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
-					end
-				else
-					local yaw = select(2, ag.CFrame:ToOrientation())
-					ag.CFrame = CFrame.new(backPos) * CFrame.Angles(0, yaw, 0)
-				end
-				ag.AssemblyLinearVelocity = Vector3.zero
-				ag.AssemblyAngularVelocity = Vector3.zero
-			elseif ok.on then
-				qd(ag, bi.Position)
-			end
+			qk_stepTargetTrack(ai, bj, ag, bi)
 			if ok.on then
 				bj.AutoRotate = false
 				ow = true
@@ -2963,11 +3008,19 @@ do
 		oi.qj = function(ae)
 			ok.al = ae
 		end
+
+		oi.mb = function(mode)
+			qk_targetMode = (mode == "小兵") and "小兵" or "boss"
+			jo, ox, gi = nil, nil, nil
+			qk_lastScan = 0
+		end
 	else
 		oi.mv = function() end
 		oi.qj = function() end
+		oi.mb = function() end
 	end
 end
+
 
 
 local qr = {}
@@ -3485,13 +3538,24 @@ qk:CreateToggle({
 })
 
 qk:CreateSlider({
-	Name = "传送boss背后距离",
+	Name = "传送boss/小兵背后/脚底距离",
 	Range = { 1, 60 },
 	Increment = 1,
 	CurrentValue = 5,
 	Flag = "AutoBossDistance",
 	Callback = function(ae)
 		oi.qj(ae)
+	end,
+})
+qk:CreateDropdown({
+	Name = "选择传送目标",
+	Options = { "boss", "小兵" },
+	CurrentOption = "boss",
+	AllowNone = false,
+	Flag = "AutoTargetMode",
+	Callback = function(option)
+		local selected = type(option) == "table" and option[1] or option
+		oi.mb(selected)
 	end,
 })
 
