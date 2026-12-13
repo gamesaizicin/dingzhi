@@ -1,0 +1,3790 @@
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/gamesaizicin/-ui/refs/heads/main/2"))()
+
+Library:SetDefaultTheme("Rose")
+
+local Window = Library:CreateWindow({
+	Name = "最强战场",
+	LoadingSubtitle = "idk",
+	ToggleUIKeybind = "RightControl",
+	ConfigurationSaving = {
+		Enabled = false,
+		FolderName = "ZQZC",
+		FileName = "tsb",
+	},
+	ToggleButton = { Platform = "Mobile" },
+	Home = {
+		Title = "最强战场",
+		Tier = "idk",
+	},
+})
+
+local MainTab = Window:CreateTab({ Name = "Main", Icon = "house" })
+
+local Feature = {}
+
+
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local GuiService = game:GetService("GuiService")
+
+	local LocalPlayer = Players.LocalPlayer
+	local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+	local CONFIG = {
+		Radius = 60,
+		Speed = 156.75,
+		SweepTime = 0.32,
+		SweepAngle = math.rad(280),
+		DashTime = 0.68,
+		DecayTime = 2.285,
+		Gap = 0.06,
+		MinRadius = 20,
+		MaxRadius = 300,
+		DashKey = Enum.KeyCode.Q,
+		DashDirection = Enum.KeyCode.W,
+		Goal = "KeyPress",
+		Tick = 1,
+		DashCooldown = 0.15,
+		StartDelay = 0.08,
+		StartTimeout = 0.25,
+		OrbitLookBlend = 0.55,
+		DefaultAimCFrame = CFrame.new(385.63665771484375, 440.9173889160156, -342.48822021484375, 0.856592059135437, 0.011290560476481915, -0.5158707499504089, -9.313225746154785e-10, 0.999760627746582, 0.021881170570850372, 0.5159943103790283, -0.018743237480521202, 0.8563869595527649),
+	}
+
+	local state = {
+		enabled = false,
+		token = 0,
+		lastTrigger = 0,
+	}
+
+	local connections = {}
+	local ScreenGui = nil
+
+	local function flatten(vec)
+		local flat = Vector3.new(vec.X, 0, vec.Z)
+		if flat.Magnitude > 0.001 then
+			return flat.Unit
+		end
+		return nil
+	end
+
+	local function blendDir(dirA, dirB, alpha)
+		if not dirA then
+			return dirB
+		end
+		if not dirB then
+			return dirA
+		end
+		local t = math.clamp(alpha, 0, 1)
+		local mixed = dirA:Lerp(dirB, t)
+		return flatten(mixed) or flatten(dirB) or flatten(dirA)
+	end
+
+	local function getCharacter()
+		local char = LocalPlayer.Character
+		if char and char.Parent then
+			return char
+		end
+		return nil
+	end
+
+	local function getBodyParts(char)
+		if not char then
+			return nil, nil
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hum and hrp and hrp:IsA("BasePart") then
+			return hum, hrp
+		end
+		return nil, nil
+	end
+
+	local function findTarget(char, hrp, maxDist)
+		local live = workspace:FindFirstChild("Live")
+		if not live then
+			return nil
+		end
+		local origin = hrp.Position
+		local best = nil
+		local bestDist = maxDist or CONFIG.Radius
+
+		local function check(model)
+			if model == char or not model:IsA("Model") then
+				return
+			end
+			if model:IsDescendantOf(char) then
+				return
+			end
+			local targetHrp = model:FindFirstChild("HumanoidRootPart")
+			if not targetHrp or not targetHrp:IsA("BasePart") then
+				return
+			end
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health <= 0 then
+				return
+			end
+			local dist = (targetHrp.Position - origin).Magnitude
+			if dist <= bestDist then
+				bestDist = dist
+				best = targetHrp
+			end
+		end
+
+		for _, child in ipairs(live:GetChildren()) do
+			if child:IsA("Model") then
+				check(child)
+			elseif child:IsA("Folder") then
+				for _, sub in ipairs(child:GetChildren()) do
+					if sub:IsA("Model") then
+						check(sub)
+					end
+				end
+			end
+		end
+
+		return best
+	end
+
+	local function faceCharacterTo(hrp, lookDir)
+		if not hrp or not hrp.Parent or not lookDir then
+			return
+		end
+		local flatDir = flatten(lookDir) or flatten(hrp.CFrame.LookVector)
+		if not flatDir then
+			return
+		end
+		local pos = hrp.Position
+		hrp.CFrame = CFrame.lookAt(pos, pos + flatDir)
+	end
+
+	local function hasDashStarted(char, hum)
+		if not char or not hum then
+			return false
+		end
+		local okAnim, playing = pcall(function()
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if not animator then
+				return false
+			end
+			for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+				if track.IsPlaying and track.WeightCurrent > 0.1 then
+					local name = string.lower(track.Name)
+					if string.find(name, "dash", 1, true) or string.find(name, "dodge", 1, true) or string.find(name, "roll", 1, true) or string.find(name, "evade", 1, true) then
+						return true
+					end
+				end
+			end
+			return false
+		end)
+		if okAnim and playing then
+			return true
+		end
+		for _, child in ipairs(char:GetChildren()) do
+			local n = string.lower(child.Name)
+			if string.find(n, "dash", 1, true) or string.find(n, "dodge", 1, true) or string.find(n, "cd", 1, true) or string.find(n, "iframes", 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function waitForDashStart(char, hum, hrp, target, token)
+		local deadline = os.clock() + CONFIG.StartTimeout
+		local minWaitEnd = os.clock() + CONFIG.StartDelay
+		while os.clock() < deadline do
+			if not state.enabled or state.token ~= token then
+				return false
+			end
+			if not char.Parent or not hrp.Parent or hum.Health <= 0 then
+				return false
+			end
+			if target and target.Parent then
+				faceCharacterTo(hrp, target.Position - hrp.Position)
+			end
+			if os.clock() >= minWaitEnd and hasDashStarted(char, hum) then
+				return true
+			end
+			RunService.Heartbeat:Wait()
+		end
+		return state.enabled and state.token == token and char.Parent ~= nil and hrp.Parent ~= nil and hum.Health > 0
+	end
+
+	local function stopMotion()
+		pcall(function()
+			RunService:UnbindFromRenderStep("LoopDashSteer")
+		end)
+		local char = getCharacter()
+		if not char then
+			return
+		end
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local bv = hrp:FindFirstChild("LoopDashVelocity")
+			if bv then
+				bv:Destroy()
+			end
+		end
+	end
+
+	local function fireDashRemote(char, hrp, target)
+		if not char then
+			return
+		end
+		local communicate = char:FindFirstChild("Communicate")
+		if not communicate then
+			return
+		end
+		local aimCFrame = CONFIG.DefaultAimCFrame
+		if hrp and hrp.Parent and target and target.Parent then
+			local flatDir = flatten(target.Position - hrp.Position)
+			if flatDir then
+				aimCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatDir)
+			end
+		end
+		local args = {
+			{
+				Key = CONFIG.DashKey,
+				MousePos = aimCFrame,
+				Dash = CONFIG.DashDirection,
+				Goal = CONFIG.Goal,
+				Tick = CONFIG.Tick,
+			}
+		}
+		pcall(function()
+			communicate:FireServer(unpack(args))
+		end)
+	end
+
+	local function performDash(char, hum, hrp, target, token)
+		local baseDir = flatten(target.Position - hrp.Position)
+		if not baseDir then
+			baseDir = flatten(hrp.CFrame.LookVector)
+		end
+		if not baseDir then
+			return
+		end
+
+		local origAutoRotate = hum.AutoRotate
+		local origRotationType = UserSettings().GameSettings.RotationType
+
+		pcall(function()
+			hum.AutoRotate = false
+			UserSettings().GameSettings.RotationType = Enum.RotationType.MovementRelative
+		end)
+
+		local existing = hrp:FindFirstChild("LoopDashVelocity")
+		if existing then
+			existing:Destroy()
+		end
+
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "LoopDashVelocity"
+		bv.MaxForce = Vector3.new(40000, 0, 40000)
+		bv.Parent = hrp
+
+		local currentDir = baseDir
+		local startTime = os.clock()
+		local finished = false
+
+		RunService:BindToRenderStep("LoopDashSteer", Enum.RenderPriority.Last.Value, function()
+			if finished then
+				return
+			end
+			local nowChar = LocalPlayer.Character
+			if not nowChar or nowChar ~= char or not hrp.Parent then
+				return
+			end
+			if hum.Health <= 0 then
+				return
+			end
+			pcall(function()
+				hum.AutoRotate = false
+			end)
+			hrp.CFrame = CFrame.lookAlong(hrp.Position, currentDir)
+		end)
+
+		while true do
+			if not state.enabled or state.token ~= token then
+				break
+			end
+			if not hrp.Parent or hum.Health <= 0 or not char.Parent then
+				break
+			end
+			local elapsed = os.clock() - startTime
+			if elapsed >= CONFIG.DashTime then
+				break
+			end
+
+			pcall(function()
+				hum.AutoRotate = false
+			end)
+
+			local dir = baseDir
+			if elapsed < CONFIG.SweepTime then
+				local alpha = math.clamp(elapsed / CONFIG.SweepTime, 0, 1)
+				local angle = alpha * CONFIG.SweepAngle
+				dir = CFrame.Angles(0, -angle, 0) * baseDir
+			else
+				if target and target.Parent then
+					local toTarget = flatten(target.Position - hrp.Position)
+					if toTarget then
+						dir = toTarget
+					end
+				end
+			end
+
+			currentDir = dir
+			hrp.CFrame = CFrame.lookAlong(hrp.Position, currentDir)
+
+			local decay = math.exp(-6.931471805599453 * math.clamp(elapsed / CONFIG.DecayTime, 0, 1))
+			bv.Velocity = currentDir * (CONFIG.Speed * decay)
+
+			RunService.Heartbeat:Wait()
+			if finished or not state.enabled or state.token ~= token then
+				break
+			end
+			if hrp.Parent and hum.Health > 0 then
+				hrp.CFrame = CFrame.lookAlong(hrp.Position, currentDir)
+			end
+		end
+
+		finished = true
+		pcall(function()
+			RunService:UnbindFromRenderStep("LoopDashSteer")
+		end)
+		if bv and bv.Parent then
+			bv:Destroy()
+		end
+		pcall(function()
+			if hum and hum.Parent then
+				hum.AutoRotate = origAutoRotate
+			end
+			UserSettings().GameSettings.RotationType = origRotationType
+		end)
+	end
+
+	local function triggerOnce()
+		local now = os.clock()
+		if now - state.lastTrigger < CONFIG.DashCooldown then
+			return
+		end
+
+		local char = getCharacter()
+		if not char then
+			return
+		end
+
+		local hum, hrp = getBodyParts(char)
+		if not hum or not hrp or hum.Health <= 0 then
+			return
+		end
+
+		local triggerTarget = findTarget(char, hrp, 12)
+		if not triggerTarget then
+			return
+		end
+
+		state.lastTrigger = now
+		local target = findTarget(char, hrp, CONFIG.Radius) or triggerTarget
+
+		fireDashRemote(char, hrp, target)
+
+		if not target then
+			return
+		end
+
+		state.token = state.token + 1
+		state.enabled = true
+		local token = state.token
+
+		task.spawn(function()
+			local ready = waitForDashStart(char, hum, hrp, target, token)
+			if ready then
+				performDash(char, hum, hrp, target, token)
+			end
+			if state.token == token then
+				state.enabled = false
+			end
+		end)
+	end
+
+	local function stopLoop()
+		state.enabled = false
+		state.token = state.token + 1
+		stopMotion()
+		local char = getCharacter()
+		if char then
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				pcall(function()
+					hum.AutoRotate = true
+				end)
+			end
+		end
+	end
+
+	local function cleanup()
+		stopLoop()
+		for _, conn in ipairs(connections) do
+			pcall(function()
+				conn:Disconnect()
+			end)
+		end
+		connections = {}
+		if ScreenGui then
+			ScreenGui:Destroy()
+			ScreenGui = nil
+		end
+	end
+
+	function Feature.startLoopDash()
+		if ScreenGui then
+			return
+		end
+		local POS_FILE = "LoopDashHelper_Position.txt"
+		local BUTTON_SIZE = 64
+		local HOLD_DURATION = 2.0
+		local RING_SIZE = BUTTON_SIZE + 14
+		local DASH_COUNT = 24
+
+		ScreenGui = Instance.new("ScreenGui")
+		ScreenGui.Name = "LoopDashHelper"
+		ScreenGui.ResetOnSpawn = false
+		ScreenGui.IgnoreGuiInset = true
+		ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		ScreenGui.Parent = PlayerGui
+
+		local RingHolder = Instance.new("Frame")
+		RingHolder.Name = "HoldRing"
+		RingHolder.Size = UDim2.fromOffset(RING_SIZE, RING_SIZE)
+		RingHolder.Position = UDim2.new(0, 20 - 7, 0.42, -7)
+		RingHolder.BackgroundTransparency = 1
+		RingHolder.BorderSizePixel = 0
+		RingHolder.Active = false
+		RingHolder.ZIndex = 1
+		RingHolder.Parent = ScreenGui
+
+		local dashes = {}
+		local ringRadius = RING_SIZE * 0.5 - 2
+		local center = Vector2.new(RING_SIZE * 0.5, RING_SIZE * 0.5)
+		local dashLength = (2 * math.pi * ringRadius / DASH_COUNT) * 0.55
+
+		for i = 1, DASH_COUNT do
+			local angle = -math.pi * 0.5 + ((i - 1) / DASH_COUNT) * math.pi * 2
+			local dx = center.X + math.cos(angle) * ringRadius
+			local dy = center.Y + math.sin(angle) * ringRadius
+			local dash = Instance.new("Frame")
+			dash.Name = "Dash_" .. tostring(i)
+			dash.Size = UDim2.fromOffset(dashLength, 3)
+			dash.AnchorPoint = Vector2.new(0.5, 0.5)
+			dash.Position = UDim2.fromOffset(dx, dy)
+			dash.Rotation = math.deg(angle) + 90
+			dash.BackgroundColor3 = Color3.fromRGB(110, 110, 110)
+			dash.BackgroundTransparency = 0.75
+			dash.BorderSizePixel = 0
+			dash.Active = false
+			dash.ZIndex = 1
+			dash.Parent = RingHolder
+			dashes[i] = dash
+		end
+
+		local Button = Instance.new("TextButton")
+		Button.Name = "LoopDashButton"
+		Button.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
+		Button.Position = UDim2.new(0, 20, 0.42, 0)
+		Button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+		Button.Text = ""
+		Button.TextTransparency = 1
+		Button.BorderSizePixel = 0
+		Button.AutoButtonColor = false
+		Button.Active = true
+		Button.ZIndex = 2
+		Button.Parent = ScreenGui
+
+		local Corner = Instance.new("UICorner")
+		Corner.CornerRadius = UDim.new(0.5, 0)
+		Corner.Parent = Button
+
+		local Stroke = Instance.new("UIStroke")
+		Stroke.Color = Color3.fromRGB(85, 85, 85)
+		Stroke.Thickness = 2
+		Stroke.Parent = Button
+
+		local iconLoaded = false
+		local okLib, Lucide = pcall(function()
+			return loadstring(game:HttpGet("https://github.com/latte-soft/lucide-roblox/releases/latest/download/lucide-roblox.luau"))()
+		end)
+		if okLib and Lucide then
+			local okIcon = pcall(function()
+				Lucide.ImageLabel("rotate-cw", 48, {
+					Name = "Icon",
+					Size = UDim2.fromOffset(32, 32),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					BackgroundTransparency = 1,
+					ImageColor3 = Color3.fromRGB(235, 235, 235),
+					ZIndex = 3,
+					Parent = Button,
+				})
+			end)
+			if okIcon then
+				iconLoaded = true
+			end
+		end
+
+		if not iconLoaded then
+			local FallbackIcon = Instance.new("TextLabel")
+			FallbackIcon.Name = "Icon"
+			FallbackIcon.Size = UDim2.fromScale(1, 1)
+			FallbackIcon.BackgroundTransparency = 1
+			FallbackIcon.Text = "↻"
+			FallbackIcon.TextColor3 = Color3.fromRGB(235, 235, 235)
+			FallbackIcon.TextSize = 28
+			FallbackIcon.Font = Enum.Font.GothamBold
+			FallbackIcon.ZIndex = 3
+			FallbackIcon.Parent = Button
+		end
+
+		local function syncRingPosition()
+			RingHolder.Position = UDim2.new(
+				Button.Position.X.Scale,
+				Button.Position.X.Offset - (RING_SIZE - BUTTON_SIZE) * 0.5,
+				Button.Position.Y.Scale,
+				Button.Position.Y.Offset - (RING_SIZE - BUTTON_SIZE) * 0.5
+			)
+		end
+
+		local function updateHoldRing(progress, unlocked)
+			local activeCount = math.floor(math.clamp(progress, 0, 1) * DASH_COUNT + 0.0001)
+			for i = 1, DASH_COUNT do
+				local d = dashes[i]
+				if unlocked then
+					d.BackgroundColor3 = Color3.fromRGB(90, 220, 140)
+					d.BackgroundTransparency = 0.05
+				elseif i <= activeCount then
+					d.BackgroundColor3 = Color3.fromRGB(90, 170, 255)
+					d.BackgroundTransparency = 0.1
+				else
+					d.BackgroundColor3 = Color3.fromRGB(110, 110, 110)
+					d.BackgroundTransparency = 0.75
+				end
+			end
+		end
+
+		updateHoldRing(0, false)
+
+		local function clampPosition(pos)
+			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
+			local x = math.clamp(pos.X, 0, math.max(0, vp.X - BUTTON_SIZE))
+			local y = math.clamp(pos.Y, 0, math.max(0, vp.Y - BUTTON_SIZE))
+			return Vector2.new(x, y)
+		end
+
+		local function getActualButtonPos()
+			local topLeftInset = GuiService:GetGuiInset()
+			return Button.AbsolutePosition + topLeftInset
+		end
+
+		local function loadPosition()
+			pcall(function()
+				if isfile and isfile(POS_FILE) then
+					local content = readfile(POS_FILE)
+					local xs, ys = content:match("(-?%d+)%s*,%s*(-?%d+)")
+					local x = tonumber(xs)
+					local y = tonumber(ys)
+					if x and y then
+						local p = clampPosition(Vector2.new(x, y))
+						Button.Position = UDim2.fromOffset(p.X, p.Y)
+						syncRingPosition()
+					end
+				end
+			end)
+		end
+
+		local function savePosition()
+			pcall(function()
+				local p = Button.Position
+				writefile(POS_FILE, tostring(p.X.Offset) .. "," .. tostring(p.Y.Offset))
+			end)
+		end
+
+		loadPosition()
+		syncRingPosition()
+
+		local holding = false
+		local dragUnlocked = false
+		local dragging = false
+		local moved = false
+		local holdStartTime = 0
+		local dragInputType = nil
+		local dragStart = nil
+		local dragStartPos = nil
+
+		table.insert(connections, RunService.RenderStepped:Connect(function()
+			if holding and not dragUnlocked then
+				local elapsed = os.clock() - holdStartTime
+				local ratio = math.clamp(elapsed / HOLD_DURATION, 0, 1)
+				updateHoldRing(ratio, false)
+				if elapsed >= HOLD_DURATION then
+					dragUnlocked = true
+					dragging = true
+					Stroke.Color = Color3.fromRGB(90, 220, 140)
+					updateHoldRing(1, true)
+				end
+			end
+		end))
+
+		table.insert(connections, Button.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				holding = true
+				dragUnlocked = false
+				dragging = false
+				moved = false
+				holdStartTime = os.clock()
+				dragInputType = input.UserInputType
+				dragStart = input.Position
+				dragStartPos = Button.Position
+				Stroke.Color = Color3.fromRGB(90, 170, 255)
+				updateHoldRing(0, false)
+			end
+		end))
+
+		table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+			if not holding then
+				return
+			end
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == dragInputType then
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 4 then
+					moved = true
+				end
+				if dragUnlocked and dragging then
+					local nextPos = Vector2.new(dragStartPos.X.Offset + delta.X, dragStartPos.Y.Offset + delta.Y)
+					local clamped = clampPosition(nextPos)
+					Button.Position = UDim2.fromOffset(clamped.X, clamped.Y)
+					syncRingPosition()
+				end
+			end
+		end))
+
+		table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+			if holding and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+				local wasUnlocked = dragUnlocked
+				local wasMoved = moved
+				holding = false
+				dragUnlocked = false
+				dragging = false
+				moved = false
+				dragInputType = nil
+				Stroke.Color = Color3.fromRGB(85, 85, 85)
+				updateHoldRing(0, false)
+				if wasUnlocked then
+					if wasMoved then
+						savePosition()
+					end
+				elseif not wasMoved then
+					triggerOnce()
+				end
+			end
+		end))
+	end
+
+	Feature.stopLoopDash = cleanup
+end
+
+
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local ATTACK_RANGE = 15
+	local DASH_RANGE = 60
+	local SCAN_RANGE = 62
+	local FACE_DOT = 0.2
+	local FACE_CHECK = true
+	local BLOCK_TIME = 0.2
+	local M1_WINDOW = 0.35
+	local DASH_WINDOW = 0.6
+	local MIN_PRESS_INTERVAL = 0.12
+	local DASH_SPEED = 40
+	local DASH_FRAMES = 2
+
+	local M1_FALLBACK = {
+		[10469493270] = true,
+		[10469630950] = true,
+		[10469639222] = true,
+		[10469643643] = true,
+		[10470104242] = true,
+		[10503381238] = true,
+		[13294471966] = true,
+		[13295919399] = true,
+		[13295936866] = true,
+		[13296577783] = true,
+		[13370310513] = true,
+		[13378708199] = true,
+		[13378751717] = true,
+		[13379003796] = true,
+		[13390230973] = true,
+		[13491635433] = true,
+		[13532562418] = true,
+		[13532600125] = true,
+		[13532604085] = true,
+		[13997092940] = true,
+		[14001963401] = true,
+		[14004222985] = true,
+		[14136436157] = true,
+		[15162694192] = true,
+		[15240176873] = true,
+		[15240216931] = true,
+		[15259161390] = true,
+		[16515448089] = true,
+		[16515503507] = true,
+		[16515520431] = true,
+		[16552234590] = true,
+		[17325510002] = true,
+		[17325513870] = true,
+		[17325522388] = true,
+		[17325537719] = true,
+		[17889290569] = true,
+		[17889458563] = true,
+		[17889461810] = true,
+		[17889471098] = true,
+		[74334194837918] = true,
+		[76602138940033] = true,
+		[80488470577181] = true,
+		[80601239139774] = true,
+		[89044067797964] = true,
+		[94353845974131] = true,
+		[97702234977209] = true,
+		[100059874351664] = true,
+		[104293439261333] = true,
+		[104895379416342] = true,
+		[105701432344953] = true,
+		[111644455066361] = true,
+		[112778933066374] = true,
+		[114460992057353] = true,
+		[115406134600395] = true,
+		[117726521294150] = true,
+		[122482492364036] = true,
+		[123005629431309] = true,
+		[125361499827663] = true,
+		[125882667406347] = true,
+		[134775406437626] = true,
+		[134822631853770] = true,
+		[136834606687014] = true,
+		[137556620675474] = true,
+	}
+
+	local DASH_FALLBACK = {
+		[76963965406296] = true,
+		[78339272602733] = true,
+		[92546791251633] = true,
+		[109088632860488] = true,
+		[127015697036075] = true,
+		[128188725134114] = true,
+		[133094662049155] = true,
+		[134711731729986] = true,
+	}
+
+	local DEFAULT_IDS = {
+		[507766666] = true,
+		[507766951] = true,
+		[507766388] = true,
+		[507777826] = true,
+		[507767714] = true,
+		[507784897] = true,
+		[507761880] = true,
+		[507785072] = true,
+		[507767968] = true,
+		[507768375] = true,
+		[182393478] = true,
+		[180435571] = true,
+		[180435792] = true,
+		[180426354] = true,
+		[180436334] = true,
+		[180436148] = true,
+		[180436150] = true,
+		[178130996] = true,
+		[125750702] = true,
+		[1092124024] = true,
+		[1019910542] = true,
+		[7807831448] = true,
+		[14516273501] = true,
+	}
+
+	local Players_ = Players
+
+	local function normalizeId(value)
+		if type(value) == "number" then
+			return value
+		end
+		if type(value) ~= "string" then
+			return nil
+		end
+		local digits = string.match(value, "%d+")
+		return digits and tonumber(digits) or nil
+	end
+
+	local function collect(target, source)
+		if type(source) == "number" then
+			target[source] = true
+		elseif type(source) == "string" then
+			local id = normalizeId(source)
+			if id then
+				target[id] = true
+			end
+		elseif type(source) == "table" then
+			for _, value in pairs(source) do
+				collect(target, value)
+			end
+		end
+	end
+
+	local m1Ids = {}
+	local dashIds = {}
+	for id in pairs(M1_FALLBACK) do
+		m1Ids[id] = true
+	end
+	for id in pairs(DASH_FALLBACK) do
+		dashIds[id] = true
+	end
+
+	local infoModule = ReplicatedStorage:FindFirstChild("Info")
+	if infoModule then
+		local ok, info = pcall(require, infoModule)
+		if ok and type(info) == "table" then
+			collect(m1Ids, info.BaseM1)
+			collect(dashIds, info.DodgeAnimations)
+		end
+	end
+
+	local ignoreIds = {}
+	for id in pairs(DEFAULT_IDS) do
+		ignoreIds[id] = true
+	end
+
+	local ignored = setmetatable({}, { __mode = "k" })
+
+	local function scanIgnore(model)
+		if ignored[model] then
+			return
+		end
+		local animate = model:FindFirstChild("Animate")
+		if not animate then
+			return
+		end
+		ignored[model] = true
+		for _, item in ipairs(animate:GetDescendants()) do
+			if item:IsA("Animation") then
+				local id = normalizeId(item.AnimationId)
+				if id then
+					ignoreIds[id] = true
+				end
+			elseif item:IsA("StringValue") then
+				local id = normalizeId(item.Value)
+				if id then
+					ignoreIds[id] = true
+				end
+			end
+		end
+	end
+
+	local localPlayer = Players_.LocalPlayer
+
+	for _, item in ipairs(workspace.Live:GetChildren()) do
+		scanIgnore(item)
+	end
+	if localPlayer and localPlayer.Character then
+		scanIgnore(localPlayer.Character)
+	end
+
+	for id in pairs(ignoreIds) do
+		m1Ids[id] = nil
+		dashIds[id] = nil
+	end
+
+	local snapshots = setmetatable({}, { __mode = "k" })
+	local pendingM1 = setmetatable({}, { __mode = "k" })
+	local pendingDash = setmetatable({}, { __mode = "k" })
+	local lastPositions = setmetatable({}, { __mode = "k" })
+	local dashFrames = setmetatable({}, { __mode = "k" })
+	local connection = nil
+	local running = false
+	local pressToken = 0
+	local lastPressAt = 0
+	local lastStepAt = os.clock()
+
+	local function releaseBlock()
+		local character = localPlayer.Character
+		local remote = character and character:FindFirstChild("Communicate")
+		if not remote then
+			return
+		end
+		pcall(function()
+			remote:FireServer({
+				Goal = "KeyRelease",
+				Key = Enum.KeyCode.F,
+				Tick = 1,
+			})
+		end)
+	end
+
+	local function fireBlock(targetPosition)
+		local character = localPlayer.Character
+		if not character then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not root or not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		local remote = character:FindFirstChild("Communicate")
+		if not remote then
+			return
+		end
+		local myPosition = root.Position
+		local direction = Vector3.new(targetPosition.X - myPosition.X, 0, targetPosition.Z - myPosition.Z)
+		if direction.Magnitude < 0.01 then
+			local look = root.CFrame.LookVector
+			direction = Vector3.new(look.X, 0, look.Z)
+		end
+		if direction.Magnitude < 0.01 then
+			return
+		end
+		direction = direction.Unit
+		local point = Vector3.new(targetPosition.X, myPosition.Y, targetPosition.Z)
+		local ok = pcall(function()
+			remote:FireServer({
+				MousePos = CFrame.lookAt(point, point + direction),
+				Key = Enum.KeyCode.F,
+				Goal = "KeyPress",
+				Tick = 1,
+			})
+		end)
+		if not ok then
+			return
+		end
+		pressToken = pressToken + 1
+		local token = pressToken
+		task.delay(BLOCK_TIME, function()
+			if running and token == pressToken then
+				releaseBlock()
+			end
+		end)
+	end
+
+	local function scanTracks(target, animator)
+		local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+		if not ok or type(tracks) ~= "table" then
+			return false, false
+		end
+		local previous = snapshots[target]
+		local current = {}
+		local freshM1 = false
+		local freshDash = false
+		for _, track in ipairs(tracks) do
+			if track.IsPlaying and not track.Looped then
+				local animation = track.Animation
+				local id = animation and normalizeId(animation.AnimationId) or nil
+				if id and not ignoreIds[id] then
+					local position = track.TimePosition
+					local last = previous and previous[id]
+					current[id] = { track = track, position = position }
+					if not last or last.track ~= track or position + 0.02 < last.position then
+						if dashIds[id] then
+							freshDash = true
+						elseif m1Ids[id] then
+							freshM1 = true
+						end
+					end
+				end
+			end
+		end
+		snapshots[target] = current
+		return freshM1, freshDash
+	end
+
+	local function step()
+		if not running then
+			return
+		end
+		local character = localPlayer.Character
+		if not character then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not root or not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		local live = workspace:FindFirstChild("Live")
+		if not live then
+			return
+		end
+		local now = os.clock()
+		local dt = math.max(now - lastStepAt, 1 / 240)
+		lastStepAt = now
+		local myPosition = root.Position
+		for _, target in ipairs(live:GetChildren()) do
+			if target ~= character and target:IsA("Model") then
+				local targetRoot = target:FindFirstChild("HumanoidRootPart")
+				local targetHumanoid = target:FindFirstChildOfClass("Humanoid")
+				if targetRoot and targetHumanoid and targetHumanoid.Health > 0 then
+					local targetPosition = targetRoot.Position
+					local delta = targetPosition - myPosition
+					local flat = Vector3.new(delta.X, 0, delta.Z)
+					local distance = flat.Magnitude
+					if distance <= SCAN_RANGE and distance > 0.05 then
+						scanIgnore(target)
+						local toMe = Vector3.new(-delta.X, 0, -delta.Z).Unit
+						local previousPosition = lastPositions[target]
+						lastPositions[target] = targetPosition
+						local velocity = targetRoot.AssemblyLinearVelocity
+						local flatVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+						local closingVelocity = 0
+						if flatVelocity.Magnitude > 0.05 then
+							closingVelocity = flatVelocity:Dot(toMe)
+						end
+						local closingPosition = 0
+						if previousPosition then
+							local moved = targetPosition - previousPosition
+							closingPosition = Vector3.new(moved.X, 0, moved.Z):Dot(toMe) / dt
+						end
+						local closing = math.max(closingVelocity, closingPosition)
+						local animator = targetHumanoid:FindFirstChildOfClass("Animator")
+						if animator then
+							local freshM1, freshDash = scanTracks(target, animator)
+							if freshM1 then
+								pendingM1[target] = now
+							end
+							if freshDash then
+								pendingDash[target] = now
+							end
+						end
+						if closing >= DASH_SPEED then
+							dashFrames[target] = (dashFrames[target] or 0) + 1
+							if dashFrames[target] >= DASH_FRAMES then
+								pendingDash[target] = now
+							end
+						else
+							dashFrames[target] = 0
+						end
+						local m1At = pendingM1[target]
+						local dashAt = pendingDash[target]
+						local m1Active = m1At ~= nil and (now - m1At) <= M1_WINDOW and distance <= ATTACK_RANGE
+						local dashActive = dashAt ~= nil and (now - dashAt) <= DASH_WINDOW and distance <= DASH_RANGE
+						local shouldBlock = false
+						if m1Active then
+							if FACE_CHECK then
+								local look = targetRoot.CFrame.LookVector
+								local lookFlat = Vector3.new(look.X, 0, look.Z)
+								local lookDot = 0
+								if lookFlat.Magnitude > 0.05 then
+									lookDot = lookFlat.Unit:Dot(toMe)
+								end
+								shouldBlock = lookDot >= FACE_DOT
+							else
+								shouldBlock = true
+							end
+						end
+						if dashActive then
+							shouldBlock = true
+						end
+						if shouldBlock and (now - lastPressAt) >= MIN_PRESS_INTERVAL then
+							lastPressAt = now
+							fireBlock(targetPosition)
+						end
+					else
+						snapshots[target] = nil
+						pendingM1[target] = nil
+						pendingDash[target] = nil
+						lastPositions[target] = nil
+						dashFrames[target] = nil
+					end
+				end
+			end
+		end
+	end
+
+	function Feature.startAutoBlock()
+		if running then
+			return
+		end
+		running = true
+		lastStepAt = os.clock()
+		connection = RunService.Heartbeat:Connect(step)
+	end
+
+	function Feature.stopAutoBlock()
+		if not running then
+			return
+		end
+		running = false
+		pressToken = pressToken + 1
+		if connection then
+			connection:Disconnect()
+			connection = nil
+		end
+		releaseBlock()
+	end
+
+	function Feature.setFaceCheck(value)
+		FACE_CHECK = value
+	end
+
+	function Feature.setAttackRange(value)
+		ATTACK_RANGE = value
+		SCAN_RANGE = math.max(ATTACK_RANGE, DASH_RANGE) + 2
+	end
+
+	function Feature.setDashRange(value)
+		DASH_RANGE = value
+		SCAN_RANGE = math.max(ATTACK_RANGE, DASH_RANGE) + 2
+	end
+end
+
+
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local SoundService = game:GetService("SoundService")
+	local M1_HOLD_TIME = 0.1
+	local PUNISH_COOLDOWN = 0.4
+	local AIM_RANGE = 22
+	local ENEMY_RANGE = 20
+	local SOUND_RANGE = 20
+	local BLOCK_END_TIMEOUT = 0.25
+	local M1_CONFIRM_TIME = 0.18
+	local SUPPRESS_TIME = 0.6
+	local REACT_MIN_HOLD = 0.15
+	local SWEEP_INTERVAL = 1
+
+	local BLOCK_SOUND_FALLBACK = {
+		[8920056473] = true,
+		[8920056904] = true,
+		[8920057307] = true,
+		[8920055606] = true,
+	}
+
+	local DEFAULT_IDS = {
+		[507766666] = true,
+		[507766951] = true,
+		[507766388] = true,
+		[507777826] = true,
+		[507767714] = true,
+		[507784897] = true,
+		[507761880] = true,
+		[507785072] = true,
+		[507767968] = true,
+		[507768375] = true,
+		[182393478] = true,
+		[180435571] = true,
+		[180435792] = true,
+		[180426354] = true,
+		[180436334] = true,
+		[180436148] = true,
+		[180436150] = true,
+		[178130996] = true,
+		[125750702] = true,
+		[1092124024] = true,
+		[1019910542] = true,
+		[7807831448] = true,
+		[14516273501] = true,
+	}
+
+	local function normalizeId(value)
+		if type(value) == "number" then
+			return value
+		end
+		if type(value) ~= "string" then
+			return nil
+		end
+		local digits = string.match(value, "%d+")
+		return digits and tonumber(digits) or nil
+	end
+
+	local strictBlockIds = {}
+	for id in pairs(BLOCK_SOUND_FALLBACK) do
+		strictBlockIds[id] = true
+	end
+
+	local soundIds = {}
+	for id in pairs(BLOCK_SOUND_FALLBACK) do
+		soundIds[id] = true
+	end
+
+	local function isCandidateName(name)
+		local lower = string.lower(name)
+		if string.find(lower, "block", 1, true) then
+			if string.find(lower, "start", 1, true) then
+				return false
+			end
+			if string.find(lower, "break", 1, true) then
+				return false
+			end
+			return true
+		end
+		if string.find(lower, "hit", 1, true) then
+			return true
+		end
+		if string.find(lower, "impact", 1, true) then
+			return true
+		end
+		if string.find(lower, "clang", 1, true) then
+			return true
+		end
+		if string.find(lower, "clash", 1, true) then
+			return true
+		end
+		if string.find(lower, "deflect", 1, true) then
+			return true
+		end
+		return false
+	end
+
+	local templates = ReplicatedStorage:FindFirstChild("AssetTemplates")
+	local soundBank = templates and templates:FindFirstChild("SoundBank")
+	if soundBank then
+		local ok, data = pcall(require, soundBank)
+		if ok and type(data) == "table" then
+			for id, name in pairs(data) do
+				if type(name) == "string" then
+					local soundId = normalizeId(id)
+					if soundId then
+						if string.match(name, "^%s*block%s*%d+%s*$") then
+							strictBlockIds[soundId] = true
+							soundIds[soundId] = true
+						elseif isCandidateName(name) then
+							soundIds[soundId] = true
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local localPlayer = Players.LocalPlayer
+	local running = false
+	local lastPunishAt = 0
+	local punishToken = 0
+	local suppressUntil = 0
+	local blockSince = 0
+	local registered = setmetatable({}, { __mode = "k" })
+	local ignoreIds = {}
+	for id in pairs(DEFAULT_IDS) do
+		ignoreIds[id] = true
+	end
+	local ignored = setmetatable({}, { __mode = "k" })
+	local eventConnections = {}
+	local characterConnections = {}
+	local heartbeatConnection = nil
+	local metaTable = nil
+	local oldNamecall = nil
+	local oldNewindex = nil
+	local namecallHook = nil
+	local newindexHook = nil
+	local nextSweepAt = 0
+
+	local function getRoot(model)
+		if not model then
+			return nil
+		end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root then
+			return root
+		end
+		local primary = model.PrimaryPart
+		if primary then
+			return primary
+		end
+		root = model:FindFirstChild("Torso")
+		if root then
+			return root
+		end
+		return model:FindFirstChild("UpperTorso")
+	end
+
+	local function scanIgnore(model)
+		if not model then
+			return
+		end
+		if ignored[model] then
+			return
+		end
+		local animate = model:FindFirstChild("Animate")
+		if not animate then
+			return
+		end
+		ignored[model] = true
+		for _, item in ipairs(animate:GetDescendants()) do
+			if item:IsA("Animation") then
+				local id = normalizeId(item.AnimationId)
+				if id then
+					ignoreIds[id] = true
+				end
+			elseif item:IsA("StringValue") then
+				local id = normalizeId(item.Value)
+				if id then
+					ignoreIds[id] = true
+				end
+			end
+		end
+	end
+
+	local function getCommunicate()
+		local character = localPlayer.Character
+		if not character then
+			return nil
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return nil
+		end
+		return character:FindFirstChild("Communicate")
+	end
+
+	local function blockingNow()
+		local character = localPlayer.Character
+		return character ~= nil and character:GetAttribute("Blocking") == true
+	end
+
+	local function enemyNearby()
+		local character = localPlayer.Character
+		local root = getRoot(character)
+		if not root then
+			return false
+		end
+		local myPosition = root.Position
+		local live = workspace:FindFirstChild("Live")
+		if not live then
+			return false
+		end
+		for _, model in ipairs(live:GetChildren()) do
+			if model ~= character and model:IsA("Model") then
+				local modelRoot = getRoot(model)
+				local humanoid = model:FindFirstChildOfClass("Humanoid")
+				if modelRoot and humanoid and humanoid.Health > 0 then
+					local delta = modelRoot.Position - myPosition
+					if Vector3.new(delta.X, 0, delta.Z).Magnitude <= ENEMY_RANGE then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	local function aimPosition()
+		local character = localPlayer.Character
+		local root = getRoot(character)
+		if not root then
+			return nil
+		end
+		local myPosition = root.Position
+		local bestPosition = nil
+		local bestDistance = math.huge
+		local live = workspace:FindFirstChild("Live")
+		if live then
+			for _, model in ipairs(live:GetChildren()) do
+				if model ~= character and model:IsA("Model") then
+					local modelRoot = getRoot(model)
+					local humanoid = model:FindFirstChildOfClass("Humanoid")
+					if modelRoot and humanoid and humanoid.Health > 0 then
+						local delta = modelRoot.Position - myPosition
+						local distance = Vector3.new(delta.X, 0, delta.Z).Magnitude
+						if distance <= AIM_RANGE and distance < bestDistance then
+							bestDistance = distance
+							bestPosition = modelRoot.Position
+						end
+					end
+				end
+			end
+		end
+		return bestPosition
+	end
+
+	local function aimTarget()
+		local character = localPlayer.Character
+		local root = getRoot(character)
+		if not root then
+			return nil, nil
+		end
+		local myPosition = root.Position
+		local targetPosition = aimPosition()
+		local point = nil
+		local direction = nil
+		if targetPosition then
+			local flat = Vector3.new(targetPosition.X - myPosition.X, 0, targetPosition.Z - myPosition.Z)
+			if flat.Magnitude > 0.01 then
+				direction = flat.Unit
+				point = Vector3.new(targetPosition.X, targetPosition.Y, targetPosition.Z)
+			end
+		end
+		if not point then
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.01 then
+				flat = Vector3.new(0, 0, -1)
+			else
+				flat = flat.Unit
+			end
+			direction = flat
+			point = myPosition + flat * 5
+		end
+		return point, direction
+	end
+
+	local function collectActiveIds()
+		local set = {}
+		local character = localPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+		if not animator then
+			return set
+		end
+		local ok, tracks = pcall(animator.GetPlayingAnimationTracks, animator)
+		if not ok or type(tracks) ~= "table" then
+			return set
+		end
+		for _, track in ipairs(tracks) do
+			if track.IsPlaying and not track.Looped then
+				local animation = track.Animation
+				local id = animation and normalizeId(animation.AnimationId) or nil
+				if id and not ignoreIds[id] then
+					set[id] = true
+				end
+			end
+		end
+		return set
+	end
+
+	local function toolName()
+		local character = localPlayer.Character
+		if not character then
+			return nil
+		end
+		local tool = character:FindFirstChildOfClass("Tool")
+		if not tool then
+			return nil
+		end
+		return tool:GetAttribute("Name") or tool.Name
+	end
+
+	local function pressM1(remote)
+		local point, direction = aimTarget()
+		if not point or not direction then
+			return
+		end
+		local crushing = nil
+		local sniper = nil
+		if type(shared) == "table" then
+			if type(shared.GetCrushingPullHit) == "function" then
+				local ok, value = pcall(shared.GetCrushingPullHit, nil)
+				if ok then
+					crushing = value
+				end
+			end
+			if type(shared.SniperShot) == "function" then
+				local ok, value = pcall(shared.SniperShot)
+				if ok then
+					sniper = value
+				end
+			end
+		end
+		pcall(function()
+			remote:FireServer({
+				MousePos = CFrame.lookAt(point, point + direction),
+				Mobile = true,
+				Goal = "LeftClick",
+				ToolName = toolName(),
+				CrushingPull = crushing,
+				Sniper = sniper,
+				Tick = 1,
+			})
+		end)
+	end
+
+	local function runPunish()
+		if not running then
+			return
+		end
+		local now = os.clock()
+		if now - lastPunishAt < PUNISH_COOLDOWN then
+			return
+		end
+		local character = localPlayer.Character
+		if not character then
+			return
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then
+			return
+		end
+		local remote = character:FindFirstChild("Communicate")
+		if not remote then
+			return
+		end
+		lastPunishAt = now
+		punishToken = punishToken + 1
+		local token = punishToken
+		suppressUntil = now + SUPPRESS_TIME
+		pcall(function()
+			remote:FireServer({
+				Goal = "KeyRelease",
+				Key = Enum.KeyCode.F,
+				Mobile = true,
+				Tick = 1,
+			})
+		end)
+		local deadline = os.clock() + BLOCK_END_TIMEOUT
+		while running and token == punishToken and os.clock() < deadline do
+			local current = localPlayer.Character
+			if not current or current:GetAttribute("Blocking") ~= true then
+				break
+			end
+			task.wait()
+		end
+		if not running or token ~= punishToken then
+			return
+		end
+		local before = collectActiveIds()
+		pressM1(remote)
+		local checkUntil = os.clock() + M1_CONFIRM_TIME
+		local started = false
+		while running and token == punishToken and os.clock() < checkUntil do
+			local after = collectActiveIds()
+			for id in pairs(after) do
+				if not before[id] then
+					started = true
+					break
+				end
+			end
+			if started then
+				break
+			end
+			task.wait()
+		end
+		if not started and running and token == punishToken then
+			pressM1(remote)
+		end
+		task.delay(M1_HOLD_TIME, function()
+			if not running or token ~= punishToken then
+				return
+			end
+			local current = localPlayer.Character
+			local currentRemote = current and current:FindFirstChild("Communicate")
+			if not currentRemote then
+				return
+			end
+			pcall(function()
+				currentRemote:FireServer({
+					Mobile = true,
+					Goal = "LeftClickRelease",
+					Tick = 1,
+				})
+			end)
+		end)
+	end
+
+	local function soundPosition(sound)
+		local node = sound
+		while node and node ~= game do
+			local ok, part = pcall(function()
+				return node:IsA("BasePart")
+			end)
+			if ok and part then
+				return node.Position
+			end
+			node = node.Parent
+		end
+		return nil
+	end
+
+	local function soundNear(sound)
+		local character = localPlayer.Character
+		local root = getRoot(character)
+		if not root then
+			return false
+		end
+		if character then
+			local ok, onMe = pcall(function()
+				return sound:IsDescendantOf(character)
+			end)
+			if ok and onMe then
+				return true
+			end
+		end
+		local position = soundPosition(sound)
+		if position then
+			local delta = position - root.Position
+			return Vector3.new(delta.X, 0, delta.Z).Magnitude <= SOUND_RANGE
+		end
+		return true
+	end
+
+	local function handleBlockSound(sound)
+		if not running then
+			return
+		end
+		if not getCommunicate() then
+			return
+		end
+		local id = normalizeId(sound.SoundId)
+		if id == nil or soundIds[id] ~= true then
+			return
+		end
+		if not strictBlockIds[id] and not blockingNow() then
+			return
+		end
+		if not soundNear(sound) then
+			return
+		end
+		if not enemyNearby() then
+			return
+		end
+		task.spawn(runPunish)
+	end
+
+	local function registerSound(sound)
+		if typeof(sound) ~= "Instance" then
+			return
+		end
+		if sound.ClassName ~= "Sound" then
+			return
+		end
+		if registered[sound] ~= nil then
+			return
+		end
+		registered[sound] = sound.Playing == true
+	end
+
+	local function onDescendantAdded(instance)
+		if instance.ClassName == "Sound" then
+			registerSound(instance)
+		end
+	end
+
+	local function sweep()
+		for _, item in ipairs(workspace:GetDescendants()) do
+			if item.ClassName == "Sound" then
+				registerSound(item)
+			end
+		end
+		for _, item in ipairs(SoundService:GetDescendants()) do
+			if item.ClassName == "Sound" then
+				registerSound(item)
+			end
+		end
+	end
+
+	local function clearCharacterConnections()
+		for _, connection in ipairs(characterConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		characterConnections = {}
+	end
+
+	local function bindCharacter(character)
+		clearCharacterConnections()
+		if not character then
+			return
+		end
+		scanIgnore(character)
+		local function onReactChanged()
+			if not running then
+				return
+			end
+			if character:GetAttribute("Blocking") ~= true then
+				return
+			end
+			if blockSince == 0 or os.clock() - blockSince < REACT_MIN_HOLD then
+				return
+			end
+			task.spawn(runPunish)
+		end
+		table.insert(characterConnections, character:GetAttributeChangedSignal("BlockReact"):Connect(onReactChanged))
+		table.insert(characterConnections, character:GetAttributeChangedSignal("LastReact"):Connect(onReactChanged))
+	end
+
+	local function installHooks()
+		if namecallHook then
+			return
+		end
+		metaTable = getrawmetatable(game)
+		oldNamecall = metaTable.__namecall
+		oldNewindex = metaTable.__newindex
+
+		namecallHook = newcclosure(function(self, ...)
+			local method = getnamecallmethod()
+			if method == "FireServer" then
+				if not checkcaller() and suppressUntil > 0 and os.clock() < suppressUntil then
+					if typeof(self) == "Instance" then
+						local payload = ...
+						if type(payload) == "table" and payload.Goal == "KeyPress" and payload.Key == Enum.KeyCode.F then
+							if self == getCommunicate() then
+								return
+							end
+						end
+					end
+				end
+			elseif method == "Play" then
+				if not checkcaller() and typeof(self) == "Instance" and self.ClassName == "Sound" then
+					local id = normalizeId(self.SoundId)
+					if id and soundIds[id] then
+						handleBlockSound(self)
+					end
+				end
+			elseif method == "PlayLocalSound" then
+				local sound = ...
+				if typeof(sound) == "Instance" and sound.ClassName == "Sound" then
+					local id = normalizeId(sound.SoundId)
+					if id and soundIds[id] then
+						handleBlockSound(sound)
+					end
+				end
+			end
+			return oldNamecall(self, ...)
+		end)
+
+		newindexHook = newcclosure(function(self, key, value)
+			if key == "Playing" and value == true and not checkcaller() and typeof(self) == "Instance" and self.ClassName == "Sound" then
+				local id = normalizeId(self.SoundId)
+				if id and soundIds[id] then
+					handleBlockSound(self)
+				end
+			end
+			return oldNewindex(self, key, value)
+		end)
+
+		setreadonly(metaTable, false)
+		metaTable.__namecall = namecallHook
+		metaTable.__newindex = newindexHook
+		setreadonly(metaTable, true)
+	end
+
+	function Feature.startM1Punish()
+		if running then
+			return
+		end
+		running = true
+		blockSince = 0
+		suppressUntil = 0
+		scanIgnore(localPlayer.Character)
+		bindCharacter(localPlayer.Character)
+		sweep()
+		installHooks()
+		nextSweepAt = os.clock() + SWEEP_INTERVAL
+		heartbeatConnection = RunService.Heartbeat:Connect(function()
+			if not running then
+				return
+			end
+			local character = localPlayer.Character
+			if character and character:GetAttribute("Blocking") == true then
+				if blockSince == 0 then
+					blockSince = os.clock()
+				end
+			else
+				blockSince = 0
+			end
+			for sound, wasPlaying in pairs(registered) do
+				if typeof(sound) ~= "Instance" or not sound.Parent then
+					registered[sound] = nil
+				else
+					local playing = sound.Playing == true
+					if playing ~= wasPlaying then
+						registered[sound] = playing
+						if playing then
+							local id = normalizeId(sound.SoundId)
+							if id and soundIds[id] then
+								handleBlockSound(sound)
+							end
+						end
+					end
+				end
+			end
+			local now = os.clock()
+			if now >= nextSweepAt then
+				nextSweepAt = now + SWEEP_INTERVAL
+				sweep()
+			end
+		end)
+		table.insert(eventConnections, workspace.DescendantAdded:Connect(onDescendantAdded))
+		table.insert(eventConnections, SoundService.DescendantAdded:Connect(onDescendantAdded))
+		table.insert(eventConnections, localPlayer.CharacterAdded:Connect(function(character)
+			blockSince = 0
+			scanIgnore(character)
+			bindCharacter(character)
+		end))
+	end
+
+	local function uninstallHooks()
+		if not namecallHook then
+			return
+		end
+		if metaTable then
+			setreadonly(metaTable, false)
+			if metaTable.__namecall == namecallHook then
+				metaTable.__namecall = oldNamecall
+			end
+			if metaTable.__newindex == newindexHook then
+				metaTable.__newindex = oldNewindex
+			end
+			setreadonly(metaTable, true)
+		end
+		namecallHook = nil
+		newindexHook = nil
+		oldNamecall = nil
+		oldNewindex = nil
+		metaTable = nil
+	end
+
+	function Feature.stopM1Punish()
+		if not running then
+			return
+		end
+		running = false
+		punishToken = punishToken + 1
+		suppressUntil = 0
+		if heartbeatConnection then
+			heartbeatConnection:Disconnect()
+			heartbeatConnection = nil
+		end
+		clearCharacterConnections()
+		for _, connection in ipairs(eventConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		eventConnections = {}
+		uninstallHooks()
+	end
+end
+
+
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local player = Players.LocalPlayer
+
+	local TARGET_RANGE = 30
+	local M1_TRIGGER_RANGE = 12
+	local ORBIT_TIME = 0.55
+	local ORBIT_SPEED = 168
+	local KEEP_DISTANCE = 4.5
+	local M1_HOLD_TIME = 0.1
+	local COOLDOWN = 0.8
+
+	local POS_FILE = "SideDashHelper_Position.txt"
+	local BUTTON_SIZE = 64
+	local RING_SIZE = BUTTON_SIZE + 14
+	local DASH_COUNT = 24
+	local HOLD_TO_DRAG_TIME = 2
+
+	local COLOR_READY = Color3.fromRGB(90, 220, 140)
+	local COLOR_BUSY = Color3.fromRGB(90, 170, 255)
+	local COLOR_IDLE = Color3.fromRGB(110, 110, 110)
+
+	local function getCharacter()
+		return player.Character
+	end
+
+	local function getRoot(char)
+		return char and char:FindFirstChild("HumanoidRootPart") or nil
+	end
+
+	local function getHumanoid(char)
+		return char and char:FindFirstChildOfClass("Humanoid") or nil
+	end
+
+	local function nearestTargetRoot()
+		local char = getCharacter()
+		local root = getRoot(char)
+		if not char or not root then
+			return nil
+		end
+		local live = workspace:FindFirstChild("Live")
+		if not live then
+			return nil
+		end
+		local best = nil
+		local bestDistance = TARGET_RANGE
+		for _, model in ipairs(live:GetChildren()) do
+			if model ~= char and model:IsA("Model") then
+				local modelRoot = model:FindFirstChild("HumanoidRootPart")
+				local modelHumanoid = model:FindFirstChildOfClass("Humanoid")
+				if modelRoot and modelHumanoid and modelHumanoid.Health > 0 then
+					local distance = (modelRoot.Position - root.Position).Magnitude
+					if distance <= bestDistance then
+						bestDistance = distance
+						best = modelRoot
+					end
+				end
+			end
+		end
+		return best
+	end
+
+	local dashCache = { char = nil, fn = nil }
+
+	local function findDashExecutor(character)
+		if not character then
+			return nil
+		end
+		if dashCache.char == character then
+			return dashCache.fn
+		end
+		local found = nil
+		pcall(function()
+			for _, value in ipairs(getgc(false)) do
+				if type(value) == "function" then
+					local okInfo, info = pcall(debug.getinfo, value)
+					if okInfo and info and info.numparams == 3 and tostring(info.source):find("CharacterHandler.Client", 1, true) then
+						local okConsts, consts = pcall(getconstants, value)
+						if okConsts and type(consts) == "table" then
+							local hasRoot, hasMech = false, false
+							for _, constant in ipairs(consts) do
+								if constant == "RootAnchor" then
+									hasRoot = true
+								elseif constant == "InMech" then
+									hasMech = true
+								end
+							end
+							if hasRoot and hasMech then
+								local bound = false
+								local okUps, ups = pcall(getupvalues, value)
+								if okUps and type(ups) == "table" then
+									for _, up in pairs(ups) do
+										if typeof(up) == "Instance" and up == character then
+											bound = true
+											break
+										end
+									end
+								end
+								if bound then
+									found = value
+									break
+								end
+							end
+						end
+					end
+				end
+			end
+		end)
+		dashCache.char = character
+		dashCache.fn = found
+		return found
+	end
+
+	local function fireGoal(remote, payload)
+		if not remote then
+			return
+		end
+		pcall(function()
+			remote:FireServer(payload)
+		end)
+	end
+
+	local function pressM1(character, remote, targetPosition)
+		local root = getRoot(character)
+		if not root or not remote then
+			return
+		end
+		local myPosition = root.Position
+		local point = targetPosition
+		local direction = nil
+		if point then
+			local flat = Vector3.new(point.X - myPosition.X, 0, point.Z - myPosition.Z)
+			if flat.Magnitude > 0.01 then
+				direction = flat.Unit
+			end
+		end
+		if not direction then
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.01 then
+				flat = Vector3.new(0, 0, -1)
+			else
+				flat = flat.Unit
+			end
+			direction = flat
+			point = myPosition + flat * 5
+		end
+		local tool = character:FindFirstChildOfClass("Tool")
+		local toolName = nil
+		if tool then
+			toolName = tool:GetAttribute("Name") or tool.Name
+		end
+		fireGoal(remote, {
+			MousePos = CFrame.lookAt(point, point + direction),
+			Mobile = true,
+			Goal = "LeftClick",
+			ToolName = toolName,
+			Tick = 1,
+		})
+	end
+
+	local function getUprightCFrame(cf)
+		local pos = cf.Position
+		local look = cf.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude <= 0.001 then
+			local up = cf.UpVector
+			flat = Vector3.new(up.X, 0, up.Z) * (look.Y < 0 and 1 or -1)
+		end
+		if flat.Magnitude > 0.001 then
+			return CFrame.lookAlong(pos, flat)
+		end
+		return CFrame.new(pos)
+	end
+
+	local function faceTarget(root, targetRoot)
+		if not root or not root.Parent or not targetRoot or not targetRoot.Parent then
+			return
+		end
+		local pos = root.Position
+		local tPos = targetRoot.Position
+		local flatLook = Vector3.new(tPos.X - pos.X, 0, tPos.Z - pos.Z)
+		if flatLook.Magnitude > 0.001 then
+			root.CFrame = CFrame.lookAlong(pos, flatLook)
+		end
+	end
+
+	local function isCompetingForce(child)
+		return child:IsA("BodyVelocity") or child:IsA("LinearVelocity") or child:IsA("BodyGyro") or child:IsA("AlignOrientation")
+	end
+
+	local function clearCompetingForces(root, keepVelocity)
+		if not root then
+			return
+		end
+		for _, child in ipairs(root:GetChildren()) do
+			if child ~= keepVelocity and isCompetingForce(child) then
+				pcall(function()
+					child:Destroy()
+				end)
+			end
+		end
+	end
+
+	local dash = {
+		token = 0,
+		running = false,
+		startedAt = 0,
+		bindName = "SideDashM1GrabFace",
+		heartbeatConn = nil,
+		childAddedConn = nil,
+		velocity = nil,
+		savedAutoRotate = true,
+	}
+
+	local function stopDash()
+		dash.token = dash.token + 1
+		dash.running = false
+		pcall(function()
+			RunService:UnbindFromRenderStep(dash.bindName)
+		end)
+		if dash.heartbeatConn then
+			dash.heartbeatConn:Disconnect()
+			dash.heartbeatConn = nil
+		end
+		if dash.childAddedConn then
+			dash.childAddedConn:Disconnect()
+			dash.childAddedConn = nil
+		end
+		local humanoid = getHumanoid(getCharacter())
+		if humanoid and humanoid.Parent then
+			humanoid.AutoRotate = dash.savedAutoRotate
+		end
+		if dash.velocity then
+			pcall(function()
+				dash.velocity:Destroy()
+			end)
+		end
+		dash.velocity = nil
+	end
+
+	local function startDash(targetRoot, sideSign, onReachRange)
+		local character = getCharacter()
+		local humanoid = getHumanoid(character)
+		local root = getRoot(character)
+		if not character or not humanoid or not root or not targetRoot then
+			return false
+		end
+		stopDash()
+		dash.token = dash.token + 1
+		local token = dash.token
+		dash.running = true
+		dash.startedAt = os.clock()
+		dash.savedAutoRotate = humanoid.AutoRotate
+		humanoid.AutoRotate = false
+		sideSign = sideSign or (math.random(1, 2) == 1 and 1 or -1)
+
+		clearCompetingForces(root, nil)
+
+		local velocity = Instance.new("BodyVelocity")
+		velocity.Name = "SideDashOrbitVelocity"
+		velocity.MaxForce = Vector3.new(50000, 0, 50000)
+		velocity.P = 1250
+		velocity.Parent = root
+		dash.velocity = velocity
+
+		dash.childAddedConn = root.ChildAdded:Connect(function(child)
+			if dash.token ~= token then
+				return
+			end
+			if child ~= dash.velocity and isCompetingForce(child) then
+				task.defer(function()
+					if child.Parent then
+						pcall(function()
+							child:Destroy()
+						end)
+					end
+				end)
+			end
+		end)
+
+		faceTarget(root, targetRoot)
+
+		local m1Triggered = false
+
+		local function updateOrbitVelocity(currentRoot)
+			faceTarget(currentRoot, targetRoot)
+			if not dash.velocity or not dash.velocity.Parent then
+				local newVelocity = Instance.new("BodyVelocity")
+				newVelocity.Name = "SideDashOrbitVelocity"
+				newVelocity.MaxForce = Vector3.new(50000, 0, 50000)
+				newVelocity.P = 1250
+				newVelocity.Parent = currentRoot
+				dash.velocity = newVelocity
+			end
+			local position = currentRoot.Position
+			local targetPosition = targetRoot.Position
+			local cf = getUprightCFrame(currentRoot.CFrame)
+			local sideDir = cf.RightVector * sideSign
+			local flatDist = Vector3.new(targetPosition.X - position.X, 0, targetPosition.Z - position.Z).Magnitude
+			if not m1Triggered and flatDist <= M1_TRIGGER_RANGE then
+				m1Triggered = true
+				if onReachRange then
+					onReachRange(targetPosition)
+				end
+			end
+			local inwardWeight = flatDist > 3.2 and math.clamp((flatDist - 2.5) / 5.5, 0.35, 1.35) or 0.25
+			local moveDirection = sideDir + cf.LookVector * inwardWeight
+			if moveDirection.Magnitude > 0.001 then
+				moveDirection = moveDirection.Unit
+			else
+				moveDirection = sideDir
+			end
+			local elapsed = os.clock() - dash.startedAt
+			local remain = 1 - math.clamp(elapsed / ORBIT_TIME, 0, 1)
+			local speed = ORBIT_SPEED * remain * remain
+			dash.velocity.Velocity = moveDirection * speed
+			return elapsed
+		end
+
+		updateOrbitVelocity(root)
+
+		RunService:BindToRenderStep(dash.bindName, Enum.RenderPriority.Last.Value, function()
+			if dash.token ~= token then
+				return
+			end
+			local currentChar = getCharacter()
+			local currentHumanoid = getHumanoid(currentChar)
+			local currentRoot = getRoot(currentChar)
+			if not currentChar or not currentHumanoid or not currentRoot or currentHumanoid.Health <= 0 then
+				stopDash()
+				return
+			end
+			if not targetRoot or not targetRoot.Parent then
+				stopDash()
+				return
+			end
+			if currentHumanoid.AutoRotate then
+				currentHumanoid.AutoRotate = false
+			end
+			faceTarget(currentRoot, targetRoot)
+		end)
+
+		dash.heartbeatConn = RunService.Heartbeat:Connect(function()
+			if dash.token ~= token then
+				return
+			end
+			local currentChar = getCharacter()
+			local currentHumanoid = getHumanoid(currentChar)
+			local currentRoot = getRoot(currentChar)
+			if not currentChar or not currentHumanoid or not currentRoot or currentHumanoid.Health <= 0 then
+				stopDash()
+				return
+			end
+			if not targetRoot or not targetRoot.Parent then
+				stopDash()
+				return
+			end
+			local elapsed = updateOrbitVelocity(currentRoot)
+			if elapsed >= ORBIT_TIME then
+				stopDash()
+			end
+		end)
+
+		return true
+	end
+
+	local function getGuiParent()
+		local parent = nil
+		if gethui then
+			pcall(function()
+				parent = gethui()
+			end)
+		end
+		if not parent then
+			pcall(function()
+				parent = game:GetService("CoreGui")
+			end)
+		end
+		if not parent then
+			parent = player:WaitForChild("PlayerGui", 10)
+		end
+		return parent
+	end
+
+	local cooldownUntil = 0
+
+	local function trigger()
+		local now = os.clock()
+		if now < cooldownUntil then
+			return
+		end
+		local character = getCharacter()
+		local humanoid = getHumanoid(character)
+		local root = getRoot(character)
+		if not character or not humanoid or not root or humanoid.Health <= 0 then
+			return
+		end
+		if character:FindFirstChild("Ragdoll") or character:FindFirstChild("Freeze") then
+			return
+		end
+		local targetRoot = nearestTargetRoot()
+		if not targetRoot then
+			return
+		end
+		cooldownUntil = now + COOLDOWN
+
+		local sideSign = math.random(1, 2) == 1 and 1 or -1
+		local dashKey = sideSign == 1 and Enum.KeyCode.D or Enum.KeyCode.A
+		local myPos = root.Position
+		local tPos = targetRoot.Position
+		local flat = Vector3.new(tPos.X - myPos.X, 0, tPos.Z - myPos.Z)
+		local mouseCFrame = flat.Magnitude > 0.01 and CFrame.lookAt(myPos, myPos + flat.Unit) or root.CFrame
+
+		local remote = character:FindFirstChild("Communicate")
+		fireGoal(remote, {
+			Key = Enum.KeyCode.Q,
+			MousePos = mouseCFrame,
+			Dash = dashKey,
+			Goal = "KeyPress",
+			Tick = 1,
+		})
+
+		local executor = findDashExecutor(character)
+		if executor then
+			if not pcall(executor, nil, nil, false) then
+				pcall(executor)
+			end
+		end
+
+		startDash(targetRoot, sideSign, function(currentTargetPos)
+			if not character or not character.Parent or not humanoid or humanoid.Health <= 0 or not remote or not remote.Parent then
+				return
+			end
+			pressM1(character, remote, currentTargetPos)
+			task.delay(M1_HOLD_TIME, function()
+				if remote and remote.Parent then
+					fireGoal(remote, {
+						Goal = "LeftClickRelease",
+						Mobile = true,
+						Tick = 1,
+					})
+				end
+			end)
+		end)
+
+		task.delay(M1_HOLD_TIME, function()
+			if remote and remote.Parent then
+				fireGoal(remote, {
+					Goal = "KeyRelease",
+					Key = Enum.KeyCode.Q,
+					Mobile = true,
+					Tick = 1,
+				})
+			end
+		end)
+	end
+
+	local screenGui = nil
+	local charAddedConn = nil
+	local stopHoldFn = nil
+
+	function Feature.startSideDash()
+		if screenGui then
+			return
+		end
+		screenGui = Instance.new("ScreenGui")
+		screenGui.Name = "SideDashHelper"
+		screenGui.ResetOnSpawn = false
+		screenGui.IgnoreGuiInset = true
+		screenGui.DisplayOrder = 999999
+		screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		screenGui.Parent = getGuiParent()
+
+		local ringHolder = Instance.new("Frame")
+		ringHolder.Name = "HoldRing"
+		ringHolder.Size = UDim2.fromOffset(RING_SIZE, RING_SIZE)
+		ringHolder.Position = UDim2.new(0, 20 - 7, 0.42, -7)
+		ringHolder.BackgroundTransparency = 1
+		ringHolder.BorderSizePixel = 0
+		ringHolder.Active = false
+		ringHolder.ZIndex = 1
+		ringHolder.Parent = screenGui
+
+		local ringDashes = {}
+		local ringRadius = RING_SIZE * 0.5 - 2
+		local ringCenter = Vector2.new(RING_SIZE * 0.5, RING_SIZE * 0.5)
+		local ringDashLength = (2 * math.pi * ringRadius / DASH_COUNT) * 0.55
+
+		for i = 1, DASH_COUNT do
+			local angle = -math.pi * 0.5 + ((i - 1) / DASH_COUNT) * math.pi * 2
+			local dx = ringCenter.X + math.cos(angle) * ringRadius
+			local dy = ringCenter.Y + math.sin(angle) * ringRadius
+			local frame = Instance.new("Frame")
+			frame.Name = "Dash_" .. tostring(i)
+			frame.Size = UDim2.fromOffset(ringDashLength, 3)
+			frame.AnchorPoint = Vector2.new(0.5, 0.5)
+			frame.Position = UDim2.fromOffset(dx, dy)
+			frame.Rotation = math.deg(angle) + 90
+			frame.BackgroundColor3 = COLOR_IDLE
+			frame.BackgroundTransparency = 0.72
+			frame.BorderSizePixel = 0
+			frame.Active = false
+			frame.ZIndex = 1
+			frame.Parent = ringHolder
+			ringDashes[i] = frame
+		end
+
+		local button = Instance.new("TextButton")
+		button.Name = "SideDashButton"
+		button.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
+		button.Position = UDim2.new(0, 20, 0.42, 0)
+		button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+		button.Text = ""
+		button.TextTransparency = 1
+		button.BorderSizePixel = 0
+		button.AutoButtonColor = false
+		button.Active = true
+		button.ZIndex = 2
+		button.Parent = screenGui
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = button
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(85, 85, 85)
+		stroke.Thickness = 2
+		stroke.Parent = button
+
+		local icon = Instance.new("TextLabel")
+		icon.Name = "Icon"
+		icon.Size = UDim2.fromScale(1, 1)
+		icon.BackgroundTransparency = 1
+		icon.Text = "✊"
+		icon.TextColor3 = Color3.fromRGB(235, 235, 235)
+		icon.TextSize = 30
+		icon.Font = Enum.Font.GothamBold
+		icon.ZIndex = 3
+		icon.Parent = button
+
+		local function syncRingPosition()
+			ringHolder.Position = UDim2.new(
+				button.Position.X.Scale,
+				button.Position.X.Offset - (RING_SIZE - BUTTON_SIZE) * 0.5,
+				button.Position.Y.Scale,
+				button.Position.Y.Offset - (RING_SIZE - BUTTON_SIZE) * 0.5
+			)
+		end
+
+		local function paintRing(color, progress)
+			local active = math.floor(math.clamp(progress or 0, 0, 1) * DASH_COUNT + 0.0001)
+			for i = 1, DASH_COUNT do
+				local frame = ringDashes[i]
+				frame.BackgroundColor3 = color
+				if i <= active then
+					frame.BackgroundTransparency = 0.05
+				else
+					frame.BackgroundTransparency = 0.72
+				end
+			end
+		end
+
+		local function clampPosition(position)
+			local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
+			local x = math.clamp(position.X, 0, math.max(0, viewport.X - BUTTON_SIZE))
+			local y = math.clamp(position.Y, 0, math.max(0, viewport.Y - BUTTON_SIZE))
+			return Vector2.new(x, y)
+		end
+
+		local function savePosition()
+			pcall(function()
+				if type(writefile) == "function" then
+					writefile(POS_FILE, tostring(button.Position.X.Offset) .. "," .. tostring(button.Position.Y.Offset))
+				end
+			end)
+		end
+
+		local function loadPosition()
+			pcall(function()
+				if type(isfile) == "function" and type(readfile) == "function" and isfile(POS_FILE) then
+					local content = readfile(POS_FILE)
+					local xs, ys = string.match(content, "(-?%d+)%s*,%s*(-?%d+)")
+					local x = tonumber(xs)
+					local y = tonumber(ys)
+					if x and y then
+						local position = clampPosition(Vector2.new(x, y))
+						button.Position = UDim2.fromOffset(position.X, position.Y)
+					end
+				end
+			end)
+			syncRingPosition()
+		end
+
+		loadPosition()
+		task.defer(function()
+			local char = getCharacter()
+			if char then
+				findDashExecutor(char)
+			end
+		end)
+		charAddedConn = player.CharacterAdded:Connect(function(char)
+			task.delay(0.5, function()
+				if char.Parent then
+					findDashExecutor(char)
+				end
+			end)
+		end)
+		local holdActive = false
+		local holdStartedAt = 0
+		local dragUnlocked = false
+		local activeInput = nil
+		local pressStartPos = nil
+		local dragAnchorPos = nil
+		local dragButtonAnchor = nil
+		local inputChangedConn = nil
+		local inputEndedConn = nil
+		local holdHeartbeatConn = nil
+		local function stopHold()
+			holdActive = false
+			dragUnlocked = false
+			activeInput = nil
+			pressStartPos = nil
+			dragAnchorPos = nil
+			dragButtonAnchor = nil
+			if holdHeartbeatConn then
+				holdHeartbeatConn:Disconnect()
+				holdHeartbeatConn = nil
+			end
+			if inputChangedConn then
+				inputChangedConn:Disconnect()
+				inputChangedConn = nil
+			end
+			if inputEndedConn then
+				inputEndedConn:Disconnect()
+				inputEndedConn = nil
+			end
+			paintRing(COLOR_IDLE, 0)
+		end
+		stopHoldFn = stopHold
+		button.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			if holdActive then
+				return
+			end
+			holdActive = true
+			holdStartedAt = os.clock()
+			dragUnlocked = false
+			activeInput = input
+			pressStartPos = input.Position
+			dragAnchorPos = nil
+			dragButtonAnchor = nil
+
+			holdHeartbeatConn = RunService.Heartbeat:Connect(function()
+				if not holdActive then
+					return
+				end
+				local elapsed = os.clock() - holdStartedAt
+				if elapsed >= HOLD_TO_DRAG_TIME then
+					if not dragUnlocked then
+						dragUnlocked = true
+						dragAnchorPos = activeInput and activeInput.Position or pressStartPos
+						dragButtonAnchor = button.Position
+						paintRing(COLOR_READY, 1)
+					end
+				else
+					paintRing(COLOR_BUSY, elapsed / HOLD_TO_DRAG_TIME)
+				end
+			end)
+
+			inputChangedConn = UserInputService.InputChanged:Connect(function(changedInput)
+				if not holdActive then
+					return
+				end
+				if changedInput ~= activeInput and changedInput.UserInputType ~= Enum.UserInputType.MouseMovement then
+					return
+				end
+				if dragUnlocked then
+					if not dragAnchorPos then
+						dragAnchorPos = changedInput.Position
+						dragButtonAnchor = button.Position
+					end
+					local delta = changedInput.Position - dragAnchorPos
+					local clamped = clampPosition(Vector2.new(
+						dragButtonAnchor.X.Offset + delta.X,
+						dragButtonAnchor.Y.Offset + delta.Y
+					))
+					button.Position = UDim2.fromOffset(clamped.X, clamped.Y)
+					syncRingPosition()
+				end
+			end)
+
+			inputEndedConn = UserInputService.InputEnded:Connect(function(endedInput)
+				if not holdActive then
+					return
+				end
+				if endedInput ~= activeInput then
+					return
+				end
+				local wasUnlocked = dragUnlocked
+				local delta = pressStartPos and (endedInput.Position - pressStartPos) or Vector3.new()
+				stopHold()
+				if wasUnlocked then
+					savePosition()
+				elseif delta.Magnitude < 12 then
+					trigger()
+				end
+			end)
+		end)
+	end
+
+	function Feature.stopSideDash()
+		if stopHoldFn then
+			stopHoldFn()
+			stopHoldFn = nil
+		end
+		stopDash()
+		dashCache.char = nil
+		dashCache.fn = nil
+		if charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+		pcall(function()
+			if screenGui then
+				screenGui:Destroy()
+			end
+		end)
+		screenGui = nil
+	end
+end
+
+
+do
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local player = Players.LocalPlayer
+
+	local animation = Instance.new("Animation")
+	animation.AnimationId = "rbxassetid://75502010126640"
+
+	local bindName = "FreezeCamera"
+	local connections = {}
+	local activeCharacter
+	local activeTrack
+	local ghost
+	local ghostTracks = {}
+	local ghostDirty = true
+	local ghostParts = {}
+	local ghostHidden = false
+	local ghostExtras = {}
+	local lastSeen = {}
+	local motors = {}
+	local ragdolled = false
+	local ghostTransparency = 0.5
+	local animationWeight = 1000
+	local animationTime = 2.17
+
+	local function holdAnimation()
+		local track = activeTrack
+		if not track then
+			return
+		end
+		if not track.IsPlaying then
+			track:Play(0, animationWeight, 0)
+		end
+		track.Priority = Enum.AnimationPriority.Action4
+		if track.WeightTarget ~= animationWeight then
+			track:AdjustWeight(animationWeight, 0)
+		end
+		if track.Speed ~= 0 then
+			track:AdjustSpeed(0)
+		end
+		if math.abs(track.TimePosition - animationTime) > 0.01 then
+			track.TimePosition = animationTime
+		end
+	end
+
+	local function destroyGhost()
+		table.clear(ghostTracks)
+		table.clear(ghostParts)
+		table.clear(ghostExtras)
+		table.clear(lastSeen)
+		ghostHidden = false
+		if ghost then
+			ghost:Destroy()
+			ghost = nil
+		end
+	end
+
+	local function sanitize(object)
+		if object:IsA("LuaSourceContainer") or object:IsA("Sound") or object:IsA("ForceField") or object:IsA("BodyMover") or object:IsA("Constraint") then
+			object:Destroy()
+		elseif object:IsA("BasePart") then
+			table.insert(ghostParts, object)
+			object.Anchored = object.Name == "HumanoidRootPart"
+			object.CanCollide = false
+			object.CanTouch = false
+			object.CanQuery = false
+			object.Massless = true
+			object.Transparency = math.max(object.Transparency, ghostTransparency)
+			object.LocalTransparencyModifier = ghostHidden and 1 or 0
+		elseif object:IsA("Decal") then
+			object.Transparency = math.max(object.Transparency, ghostTransparency)
+		elseif object:IsA("ParticleEmitter") or object:IsA("Trail") or object:IsA("Beam") or object:IsA("BillboardGui") then
+			object.Enabled = false
+		end
+	end
+
+	local function cloneInstance(object)
+		local archivable = object.Archivable
+		object.Archivable = true
+		local copy = object:Clone()
+		object.Archivable = archivable
+		return copy
+	end
+
+	local function remap(joint, character)
+		for _, key in ipairs({ "Part0", "Part1" }) do
+			local part = joint[key]
+			if part and part:IsDescendantOf(character) then
+				joint[key] = ghost:FindFirstChild(part.Name, true)
+			end
+		end
+	end
+
+	local function addExtra(character, child)
+		if not ghost or child.Parent ~= character or ghostExtras[child] then
+			return
+		end
+		local copy = cloneInstance(child)
+		if not copy then
+			return
+		end
+		for _, object in ipairs(copy:GetDescendants()) do
+			if object:IsA("JointInstance") or object:IsA("WeldConstraint") then
+				remap(object, character)
+			end
+			sanitize(object)
+		end
+		if child:IsA("Tool") then
+			local handle = child:FindFirstChild("Handle")
+			for _, object in ipairs(character:GetDescendants()) do
+				if handle and object:IsA("JointInstance") and object.Part1 == handle and not object:IsDescendantOf(child) then
+					local grip = object:Clone()
+					grip.Part0 = object.Part0 and ghost:FindFirstChild(object.Part0.Name, true)
+					grip.Part1 = copy:FindFirstChild("Handle")
+					grip.Parent = copy
+				end
+			end
+		end
+		ghostExtras[child] = copy
+		copy.Parent = ghost
+	end
+
+	local function removeExtra(child)
+		if ghostExtras[child] then
+			ghostExtras[child]:Destroy()
+			ghostExtras[child] = nil
+		end
+	end
+
+	local function buildGhost(character)
+		destroyGhost()
+		ghostDirty = false
+
+		local clone = cloneInstance(character)
+		if not clone then
+			return
+		end
+
+		clone.Name = "Ghost"
+		for _, child in ipairs(clone:GetChildren()) do
+			if child:IsA("Accessory") or child:IsA("Tool") then
+				child:Destroy()
+			end
+		end
+		for _, object in ipairs(clone:GetDescendants()) do
+			if object.Name == "RightGrip" then
+				object:Destroy()
+			else
+				sanitize(object)
+			end
+		end
+
+		local humanoid = clone:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+			humanoid.BreakJointsOnDeath = false
+			humanoid.EvaluateStateMachine = false
+		end
+
+		clone.Parent = workspace.CurrentCamera
+		ghost = clone
+
+		for _, child in ipairs(character:GetChildren()) do
+			if child:IsA("Accessory") or child:IsA("Tool") then
+				addExtra(character, child)
+			end
+		end
+	end
+
+	local function syncGhost(animator, rootPart)
+		local ghostRoot = ghost and ghost:FindFirstChild("HumanoidRootPart")
+		local ghostHumanoid = ghost and ghost:FindFirstChildOfClass("Humanoid")
+		local ghostAnimator = ghostHumanoid and ghostHumanoid:FindFirstChildOfClass("Animator")
+		if not ghostRoot or not ghostAnimator then
+			return
+		end
+
+		ghostRoot.CFrame = rootPart.CFrame
+
+		local camera = workspace.CurrentCamera
+		local hidden = (camera.CFrame.Position - camera.Focus.Position).Magnitude < 1
+		if hidden ~= ghostHidden then
+			ghostHidden = hidden
+			for _, part in ipairs(ghostParts) do
+				part.LocalTransparencyModifier = hidden and 1 or 0
+			end
+		end
+	end
+
+	local function syncAnimations(animator)
+		local ghostHumanoid = ghost and ghost:FindFirstChildOfClass("Humanoid")
+		local ghostAnimator = ghostHumanoid and ghostHumanoid:FindFirstChildOfClass("Animator")
+		if not ghostAnimator then
+			return
+		end
+
+		local sources = {}
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local source = track.Animation
+			local id = source and source.AnimationId
+			if id and id ~= "" and id ~= animation.AnimationId then
+				local best = sources[id]
+				if not best or track.WeightTarget > best.WeightTarget or (track.WeightTarget == best.WeightTarget and track.WeightCurrent > best.WeightCurrent) then
+					sources[id] = track
+				end
+			end
+		end
+
+		local now = os.clock()
+		for id, track in pairs(sources) do
+			local copy = ghostTracks[id]
+			if not copy then
+				local ok, result = pcall(ghostAnimator.LoadAnimation, ghostAnimator, track.Animation)
+				if ok then
+					copy = result
+					ghostTracks[id] = copy
+				end
+			end
+			if copy and copy.Length > 0 then
+				lastSeen[id] = now
+				local looped = track.Looped
+				local length = copy.Length
+				local limit = looped and length or math.max(length - 0.05, 0)
+				local target = math.min(track.TimePosition, limit)
+				local weight = math.max(track.WeightCurrent, 0.001)
+				local speed = track.Speed
+				if not looped and target >= limit then
+					speed = 0
+				end
+
+				copy.Priority = track.Priority
+				copy.Looped = looped
+				if not copy.IsPlaying then
+					copy:Play(0, weight, speed)
+					copy.TimePosition = target
+				end
+				if copy.Speed ~= speed then
+					copy:AdjustSpeed(speed)
+				end
+				if math.abs(copy.WeightTarget - weight) > 0.01 then
+					copy:AdjustWeight(weight, 0)
+				end
+
+				local drift = math.abs(copy.TimePosition - target)
+				if looped then
+					drift = math.min(drift, length - drift)
+				end
+				if drift > (speed == 0 and 0.01 or 0.25) then
+					copy.TimePosition = target
+				end
+			end
+		end
+
+		for id, copy in pairs(ghostTracks) do
+			if not sources[id] and copy.IsPlaying and now - (lastSeen[id] or 0) > 0.15 then
+				copy:Stop(0.1)
+			end
+		end
+	end
+
+	local gameSettings = UserSettings():GetService("UserGameSettings")
+	local lastLook
+	local lockedUntil = 0
+
+	local ragdollStates = {
+		[Enum.HumanoidStateType.Ragdoll] = true,
+		[Enum.HumanoidStateType.FallingDown] = true,
+		[Enum.HumanoidStateType.Physics] = true,
+		[Enum.HumanoidStateType.PlatformStanding] = true,
+	}
+
+	local function isRagdolled(humanoid)
+		if humanoid.PlatformStand or ragdollStates[humanoid:GetState()] then
+			return true
+		end
+		for _, motor in ipairs(motors) do
+			if motor.Parent and not motor.Enabled then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function flatten(vector)
+		local flat = Vector3.new(vector.X, 0, vector.Z)
+		if flat.Magnitude > 0.01 then
+			return flat.Unit
+		end
+		return nil
+	end
+
+	local function faceDirection(humanoid, rootPart)
+		if humanoid.Sit or ragdolled then
+			lastLook = nil
+			return
+		end
+
+		local cameraLook = flatten(workspace.CurrentCamera.CFrame.LookVector)
+		local currentLook = flatten(rootPart.CFrame.LookVector)
+		if cameraLook and currentLook and lastLook then
+			if currentLook:Dot(lastLook) < 0.9999 and currentLook:Dot(cameraLook) > 0.99 then
+				lockedUntil = os.clock() + 0.3
+			end
+		end
+
+		local locked = os.clock() < lockedUntil
+			or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+			or gameSettings.RotationType == Enum.RotationType.CameraRelative
+			or math.abs(humanoid.CameraOffset.X) > 0.5
+
+		local direction
+		if locked then
+			direction = cameraLook
+		else
+			direction = flatten(humanoid.MoveDirection)
+		end
+
+		if direction then
+			local position = rootPart.Position
+			rootPart.CFrame = CFrame.lookAt(position, position + direction)
+		end
+		lastLook = flatten(rootPart.CFrame.LookVector)
+	end
+
+	local collisionDefaults = {}
+	local bodyParts = {}
+	local safeCFrame
+
+	local function disableCollisions()
+		for _, part in ipairs(bodyParts) do
+			if part.Parent then
+				if collisionDefaults[part] == nil then
+					collisionDefaults[part] = part.CanCollide
+				end
+				part.CanCollide = false
+			end
+		end
+	end
+
+	local function restoreCollisions()
+		for part, value in pairs(collisionDefaults) do
+			if part.Parent then
+				part.CanCollide = value
+			end
+		end
+		table.clear(collisionDefaults)
+	end
+
+	local function preventFall(character, humanoid, rootPart, deltaTime)
+		if safeCFrame and rootPart.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
+			rootPart.AssemblyLinearVelocity = Vector3.zero
+			rootPart.CFrame = safeCFrame
+			return
+		end
+		if humanoid.Sit or ragdolled then
+			return
+		end
+
+		local velocity = rootPart.AssemblyLinearVelocity
+		if velocity.Y > 1 then
+			return
+		end
+
+		local height
+		if humanoid.RigType == Enum.HumanoidRigType.R15 then
+			height = humanoid.HipHeight + rootPart.Size.Y / 2
+		else
+			height = 3 + humanoid.HipHeight
+		end
+
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character, workspace.CurrentCamera }
+		params.RespectCanCollide = true
+
+		local reach = height + math.max(-velocity.Y * deltaTime * 2, 0)
+		local result = workspace:Raycast(rootPart.Position, Vector3.new(0, -reach, 0), params)
+		if not result then
+			return
+		end
+
+		local targetY = result.Position.Y + height
+		if rootPart.Position.Y < targetY - 0.3 then
+			rootPart.CFrame = rootPart.CFrame + Vector3.new(0, targetY - rootPart.Position.Y, 0)
+			rootPart.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+		end
+		safeCFrame = rootPart.CFrame
+	end
+
+	local function cleanup()
+		RunService:UnbindFromRenderStep(bindName)
+
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		destroyGhost()
+		lastLook = nil
+		lockedUntil = 0
+		ragdolled = false
+		table.clear(motors)
+		table.clear(bodyParts)
+		restoreCollisions()
+		safeCFrame = nil
+
+		if activeTrack then
+			activeTrack:Stop(0)
+			activeTrack:Destroy()
+			activeTrack = nil
+		end
+
+		if activeCharacter then
+			local humanoid = activeCharacter:FindFirstChildOfClass("Humanoid")
+			local rootPart = activeCharacter:FindFirstChild("HumanoidRootPart")
+			local camera = workspace.CurrentCamera
+			if humanoid then
+				humanoid.AutoRotate = true
+			end
+			if camera and humanoid then
+				camera.CameraType = Enum.CameraType.Custom
+				camera.CameraSubject = humanoid
+			end
+			activeCharacter = nil
+		end
+	end
+
+	local function freeze(character)
+		cleanup()
+		activeCharacter = character
+
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		local rootPart = character:WaitForChild("HumanoidRootPart", 10)
+		if not humanoid or not rootPart then
+			return
+		end
+		local animator = humanoid:WaitForChild("Animator", 10)
+		if not animator then
+			return
+		end
+
+		while not character:IsDescendantOf(workspace) do
+			task.wait()
+			if activeCharacter ~= character then
+				return
+			end
+		end
+
+		if activeCharacter ~= character or humanoid.Health <= 0 then
+			return
+		end
+
+		table.insert(connections, humanoid.Died:Connect(cleanup))
+
+		local function onChildAdded(child)
+			if child:IsA("Accessory") or child:IsA("Tool") then
+				task.delay(0.1, function()
+					if activeCharacter == character then
+						addExtra(character, child)
+					end
+				end)
+			elseif child:IsA("Clothing") or child:IsA("CharacterMesh") or child:IsA("BodyColors") then
+				ghostDirty = true
+			end
+		end
+		ghostDirty = true
+
+		local function addMotor(object)
+			if object:IsA("Motor6D") then
+				table.insert(motors, object)
+			end
+		end
+		for _, object in ipairs(character:GetDescendants()) do
+			addMotor(object)
+		end
+		table.insert(connections, character.DescendantAdded:Connect(addMotor))
+
+		local function addPart(object)
+			if object:IsA("BasePart") then
+				table.insert(bodyParts, object)
+			end
+		end
+		for _, object in ipairs(character:GetDescendants()) do
+			addPart(object)
+		end
+		table.insert(connections, character.DescendantAdded:Connect(addPart))
+		table.insert(connections, character.ChildAdded:Connect(onChildAdded))
+		table.insert(connections, character.ChildRemoved:Connect(removeExtra))
+
+		RunService:BindToRenderStep(bindName, Enum.RenderPriority.Last.Value + 1, function()
+			local camera = workspace.CurrentCamera
+			if not camera or not rootPart.Parent then
+				return
+			end
+			if camera.CameraType ~= Enum.CameraType.Custom then
+				camera.CameraType = Enum.CameraType.Custom
+			end
+			if camera.CameraSubject ~= rootPart then
+				camera.CameraSubject = rootPart
+			end
+			local distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude
+			local position = rootPart.Position
+			camera.CFrame = camera.CFrame.Rotation + (position - camera.CFrame.LookVector * distance)
+			camera.Focus = CFrame.new(position)
+
+			humanoid.AutoRotate = false
+			faceDirection(humanoid, rootPart)
+			if ghostDirty then
+				buildGhost(character)
+			end
+			syncGhost(animator, rootPart)
+		end)
+
+		table.insert(connections, RunService.Stepped:Connect(function(_, deltaTime)
+			local wasRagdolled = ragdolled
+			ragdolled = isRagdolled(humanoid)
+			if not ragdolled then
+				disableCollisions()
+			elseif not wasRagdolled then
+				restoreCollisions()
+				rootPart.CanCollide = true
+			end
+			preventFall(character, humanoid, rootPart, deltaTime)
+			holdAnimation()
+			syncAnimations(animator)
+		end))
+
+		local track = animator:LoadAnimation(animation)
+		track.Priority = Enum.AnimationPriority.Action4
+		track.Looped = true
+
+		local startTime = os.clock()
+		while track.Length == 0 and os.clock() - startTime < 5 do
+			task.wait()
+		end
+
+		if activeCharacter ~= character or humanoid.Health <= 0 or track.Length == 0 then
+			track:Destroy()
+			return
+		end
+
+		activeTrack = track
+		holdAnimation()
+	end
+
+	local charAddedConn = nil
+	local charRemovingConn = nil
+	local active = false
+
+	function Feature.startInvisibility()
+		if active then
+			return
+		end
+		active = true
+		charAddedConn = player.CharacterAdded:Connect(freeze)
+		charRemovingConn = player.CharacterRemoving:Connect(cleanup)
+		if player.Character then
+			task.spawn(freeze, player.Character)
+		end
+	end
+
+	function Feature.stopInvisibility()
+		if not active then
+			return
+		end
+		active = false
+		if charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+		if charRemovingConn then
+			charRemovingConn:Disconnect()
+			charRemovingConn = nil
+		end
+		cleanup()
+	end
+end
+
+
+do
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+
+    local ESPActive = false
+    local ESPConnections = {}
+    local ESPGeneration = 0
+    local tracked = {}
+
+    local function cleanupTarget(model)
+        local data = tracked[model]
+        if not data then return end
+        tracked[model] = nil
+        for _, conn in ipairs(data.conns) do
+            if conn.Connected then
+                conn:Disconnect()
+            end
+        end
+        if data.highlight and data.highlight.Parent then
+            data.highlight:Destroy()
+        end
+        if data.billboard and data.billboard.Parent then
+            data.billboard:Destroy()
+        end
+    end
+
+    local function setupTarget(model)
+        if not model:IsA("Model") then return end
+        if model == LocalPlayer.Character then return end
+        if tracked[model] then return end
+
+        local data = {
+            conns = {},
+            highlight = nil,
+            billboard = nil,
+            root = nil,
+            distLabel = nil,
+        }
+        tracked[model] = data
+
+        task.spawn(function()
+            local hum = model:FindFirstChildOfClass("Humanoid") or model:WaitForChild("Humanoid", 5)
+            local root = model:FindFirstChild("HumanoidRootPart") or model:WaitForChild("HumanoidRootPart", 5)
+            if not hum or not root or not model.Parent or tracked[model] ~= data then
+                cleanupTarget(model)
+                return
+            end
+
+            data.root = root
+
+            local isPlayer = Players:GetPlayerFromCharacter(model) ~= nil
+            local mainColor = isPlayer and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(0, 255, 0)
+            local hpTextColor = isPlayer and Color3.fromRGB(255, 95, 95) or Color3.fromRGB(95, 255, 95)
+
+            local head = model:FindFirstChild("Head") or model:WaitForChild("Head", 2)
+            local anchorPart = head or root
+            local worldOffset = head and Vector3.new(0, 2.5, 0) or Vector3.new(0, 4.5, 0)
+
+            local function mountHighlight()
+                if tracked[model] ~= data or not model.Parent then return end
+                for _, child in ipairs(model:GetChildren()) do
+                    if child:IsA("Highlight") and child ~= data.highlight then
+                        child.Enabled = false
+                    end
+                end
+                if not data.highlight or data.highlight.Parent ~= model then
+                    if data.highlight then
+                        data.highlight:Destroy()
+                    end
+                    local hl = Instance.new("Highlight")
+                    hl.Name = "CustomESP_Highlight"
+                    hl.FillColor = mainColor
+                    hl.OutlineColor = mainColor
+                    hl.FillTransparency = 0.6
+                    hl.OutlineTransparency = 0
+                    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    hl.Adornee = model
+                    hl.Enabled = true
+                    hl.Parent = model
+                    data.highlight = hl
+
+                    table.insert(data.conns, hl.AncestryChanged:Connect(function(_, parent)
+                        if tracked[model] == data and model.Parent and parent ~= model then
+                            task.defer(mountHighlight)
+                        end
+                    end))
+
+                    table.insert(data.conns, hl:GetPropertyChangedSignal("Enabled"):Connect(function()
+                        if tracked[model] == data and model.Parent and not hl.Enabled then
+                            hl.Enabled = true
+                        end
+                    end))
+                end
+            end
+
+            local healthLabel = nil
+            local function updateHealth()
+                if not healthLabel then return end
+                local maxHp = math.max(hum.MaxHealth, 1)
+                local pct = math.floor(math.clamp(hum.Health / maxHp, 0, 1) * 100 + 0.5)
+                healthLabel.Text = tostring(pct) .. "%"
+            end
+
+            local function mountBillboard()
+                if tracked[model] ~= data or not model.Parent or not anchorPart.Parent then return end
+                if data.billboard and data.billboard.Parent == anchorPart then return end
+                if data.billboard then
+                    data.billboard:Destroy()
+                end
+
+                local bb = Instance.new("BillboardGui")
+                bb.Name = "CustomESP_Info"
+                bb.Adornee = anchorPart
+                bb.Size = UDim2.fromOffset(180, 66)
+                bb.StudsOffsetWorldSpace = worldOffset
+                bb.AlwaysOnTop = true
+                bb.ResetOnSpawn = false
+                bb.Parent = anchorPart
+
+                local distLbl = Instance.new("TextLabel")
+                distLbl.Name = "EntityDistance"
+                distLbl.Size = UDim2.new(1, 0, 0.30, 0)
+                distLbl.Position = UDim2.new(0, 0, 0, 0)
+                distLbl.BackgroundTransparency = 1
+                distLbl.Text = "0m"
+                distLbl.TextColor3 = Color3.fromRGB(210, 210, 210)
+                distLbl.TextStrokeTransparency = 0.3
+                distLbl.TextSize = 13
+                distLbl.Font = Enum.Font.Gotham
+                distLbl.Parent = bb
+
+                local nameLbl = Instance.new("TextLabel")
+                nameLbl.Name = "EntityName"
+                nameLbl.Size = UDim2.new(1, 0, 0.38, 0)
+                nameLbl.Position = UDim2.new(0, 0, 0.30, 0)
+                nameLbl.BackgroundTransparency = 1
+                nameLbl.Text = model.Name
+                nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+                nameLbl.TextStrokeTransparency = 0.3
+                nameLbl.TextSize = 16
+                nameLbl.Font = Enum.Font.GothamSemibold
+                nameLbl.Parent = bb
+
+                local hpLbl = Instance.new("TextLabel")
+                hpLbl.Name = "EntityHealth"
+                hpLbl.Size = UDim2.new(1, 0, 0.32, 0)
+                hpLbl.Position = UDim2.new(0, 0, 0.68, 0)
+                hpLbl.BackgroundTransparency = 1
+                hpLbl.TextColor3 = hpTextColor
+                hpLbl.TextStrokeTransparency = 0.3
+                hpLbl.TextSize = 14
+                hpLbl.Font = Enum.Font.GothamSemibold
+                hpLbl.Parent = bb
+
+                data.billboard = bb
+                data.distLabel = distLbl
+                healthLabel = hpLbl
+                updateHealth()
+
+                table.insert(data.conns, bb.AncestryChanged:Connect(function(_, parent)
+                    if tracked[model] == data and model.Parent and anchorPart.Parent and parent ~= anchorPart then
+                        task.defer(mountBillboard)
+                    end
+                end))
+            end
+
+            mountHighlight()
+            mountBillboard()
+
+            table.insert(data.conns, model.ChildAdded:Connect(function(child)
+                if tracked[model] ~= data then return end
+                if child:IsA("Highlight") and child ~= data.highlight then
+                    child.Enabled = false
+                    table.insert(data.conns, child:GetPropertyChangedSignal("Enabled"):Connect(function()
+                        if tracked[model] == data and child.Enabled then
+                            child.Enabled = false
+                        end
+                    end))
+                    task.defer(mountHighlight)
+                end
+            end))
+
+            table.insert(data.conns, hum:GetPropertyChangedSignal("Health"):Connect(updateHealth))
+            table.insert(data.conns, hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealth))
+        end)
+    end
+
+    function Feature.startESP()
+        if ESPActive then return end
+        ESPActive = true
+        ESPGeneration = ESPGeneration + 1
+        local gen = ESPGeneration
+        task.spawn(function()
+            local CharactersFolder = workspace:WaitForChild("Live")
+            if not ESPActive or gen ~= ESPGeneration then return end
+
+            for _, child in ipairs(CharactersFolder:GetChildren()) do
+                setupTarget(child)
+            end
+
+            table.insert(ESPConnections, CharactersFolder.ChildAdded:Connect(function(child)
+                setupTarget(child)
+            end))
+
+            table.insert(ESPConnections, CharactersFolder.ChildRemoved:Connect(function(child)
+                cleanupTarget(child)
+            end))
+
+            table.insert(ESPConnections, LocalPlayer.CharacterAdded:Connect(function(char)
+                cleanupTarget(char)
+            end))
+
+            local lastDistUpdate = 0
+            table.insert(ESPConnections, RunService.Heartbeat:Connect(function()
+                local now = os.clock()
+                if now - lastDistUpdate < 0.1 then return end
+                lastDistUpdate = now
+
+                local myChar = LocalPlayer.Character
+                local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                if not myRoot then return end
+                local myPos = myRoot.Position
+
+                for _, data in pairs(tracked) do
+                    if data.root and data.root.Parent and data.distLabel and data.distLabel.Parent then
+                        local dist = math.floor((data.root.Position - myPos).Magnitude + 0.5)
+                        data.distLabel.Text = tostring(dist) .. "m"
+                    end
+                end
+            end))
+        end)
+    end
+
+    function Feature.stopESP()
+        if not ESPActive then return end
+        ESPActive = false
+        ESPGeneration = ESPGeneration + 1
+        for _, conn in ipairs(ESPConnections) do
+            if conn.Connected then
+                conn:Disconnect()
+            end
+        end
+        for i = #ESPConnections, 1, -1 do
+            ESPConnections[i] = nil
+        end
+        for model in pairs(tracked) do
+            cleanupTarget(model)
+        end
+    end
+end
+
+
+do
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+    local NoclipEnabled = false
+    local NoclipConnection
+
+    local function setCharacterCollision(character, state)
+        for _, v in ipairs(character:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.CanCollide = state
+            end
+        end
+    end
+
+    local function enableNoclip()
+        local character = LocalPlayer.Character
+        if not character then return end
+
+        setCharacterCollision(character, false)
+
+        if NoclipConnection then
+            NoclipConnection:Disconnect()
+        end
+
+        NoclipConnection = RunService.Stepped:Connect(function()
+            if not NoclipEnabled then return end
+            local char = LocalPlayer.Character
+            if char then
+                for _, v in ipairs(char:GetDescendants()) do
+                    if v:IsA("BasePart") then
+                        v.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+
+    local function disableNoclip()
+        if NoclipConnection then
+            NoclipConnection:Disconnect()
+            NoclipConnection = nil
+        end
+
+        local character = LocalPlayer.Character
+        if character then
+            setCharacterCollision(character, true)
+        end
+    end
+
+    local charAddedConn = nil
+
+    function Feature.startNoclip()
+        if NoclipEnabled then
+            return
+        end
+        NoclipEnabled = true
+        charAddedConn = LocalPlayer.CharacterAdded:Connect(function()
+            if NoclipEnabled then
+                task.wait(0.2)
+                enableNoclip()
+            end
+        end)
+        enableNoclip()
+    end
+
+    function Feature.stopNoclip()
+        if not NoclipEnabled then
+            return
+        end
+        NoclipEnabled = false
+        if charAddedConn then
+            charAddedConn:Disconnect()
+            charAddedConn = nil
+        end
+        disableNoclip()
+    end
+end
+
+
+do
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local LocalPlayer = Players.LocalPlayer
+
+    local tpwalking = false
+    local tpwalkSpeed = 30
+
+    function Feature.startSpeed()
+        if tpwalking then
+            return
+        end
+        tpwalking = true
+        spawn(function()
+            while tpwalking do
+                local chr = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+                local hrp = chr:FindFirstChild("HumanoidRootPart")
+                local hum = chr:FindFirstChildWhichIsA("Humanoid")
+                local delta = RunService.Heartbeat:Wait()
+                if hrp and hum and hum.MoveDirection.Magnitude > 0 then
+                    hrp.CFrame = hrp.CFrame + (hum.MoveDirection * tpwalkSpeed * delta)
+                end
+            end
+        end)
+    end
+
+    function Feature.stopSpeed()
+        tpwalking = false
+    end
+
+    function Feature.setWalkSpeed(value)
+        tpwalkSpeed = value
+    end
+end
+
+
+do
+	local Players = game:GetService("Players")
+	local LocalPlayer = Players.LocalPlayer
+	local flyLoaded = false
+
+	function Feature.startFly()
+		if flyLoaded then
+			return
+		end
+		flyLoaded = true
+		loadstring("\108\111\97\100\115\116\114\105\110\103\40\103\97\109\101\58\72\116\116\112\71\101\116\34\104\116\116\112\115\58\47\47\112\97\115\116\101\98\105\110\46\99\111\109\47\114\97\119\47\83\76\120\100\97\75\112\119\34\41\40\41\10")()
+	end
+
+	function Feature.stopFly()
+		if not flyLoaded then
+			return
+		end
+		flyLoaded = false
+		pcall(function()
+			nowe = false
+			tpwalking = false
+			local character = LocalPlayer.Character
+			if character then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Flying, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Landed, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Running, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.RunningNoPhysics, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.StrafingNoPhysics, true)
+					humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, true)
+					humanoid:ChangeState(Enum.HumanoidStateType.RunningNoPhysics)
+				end
+				local animate = character:FindFirstChild("Animate")
+				if animate then
+					animate.Disabled = false
+				end
+			end
+			local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+			if playerGui then
+				local main = playerGui:FindFirstChild("main")
+				if main then
+					main:Destroy()
+				end
+			end
+		end)
+	end
+end
+
+
+local LocalGroup = MainTab:AddLeftGroupbox({ Name = "本地" })
+
+LocalGroup:CreateToggle({
+	Name = "速度",
+	CurrentValue = false,
+	Flag = "SpeedToggle",
+	Callback = function(value)
+		if value then
+			Feature.startSpeed()
+		else
+			Feature.stopSpeed()
+		end
+	end,
+})
+
+LocalGroup:CreateSlider({
+	Name = "速度更改",
+	Range = { 0, 100 },
+	Increment = 1,
+	CurrentValue = 30,
+	Flag = "SpeedValue",
+	Callback = function(value)
+		Feature.setWalkSpeed(value)
+	end,
+})
+
+LocalGroup:CreateToggle({
+	Name = "穿墙",
+	CurrentValue = false,
+	Flag = "NoclipToggle",
+	Callback = function(value)
+		if value then
+			Feature.startNoclip()
+		else
+			Feature.stopNoclip()
+		end
+	end,
+})
+
+LocalGroup:CreateToggle({
+	Name = "飞行",
+	CurrentValue = false,
+	Flag = "FlyToggle",
+	Callback = function(value)
+		if value then
+			Feature.startFly()
+		else
+			Feature.stopFly()
+		end
+	end,
+})
+
+local AutoGroup = MainTab:AddLeftGroupbox({ Name = "自动类" })
+
+AutoGroup:CreateToggle({
+	Name = "自动格挡",
+	CurrentValue = false,
+	Flag = "AutoBlockToggle",
+	Callback = function(value)
+		if value then
+			Feature.startAutoBlock()
+		else
+			Feature.stopAutoBlock()
+		end
+	end,
+})
+
+AutoGroup:CreateToggle({
+	Name = "面朝检测",
+	CurrentValue = true,
+	Flag = "AutoBlockFaceCheck",
+	Callback = function(value)
+		Feature.setFaceCheck(value)
+	end,
+})
+
+AutoGroup:CreateSlider({
+	Name = "自动格挡普攻距离",
+	Range = { 5, 30 },
+	Increment = 1,
+	CurrentValue = 15,
+	Flag = "AutoBlockM1Range",
+	Callback = function(value)
+		Feature.setAttackRange(value)
+	end,
+})
+
+AutoGroup:CreateSlider({
+	Name = "自动格挡冲刺距离",
+	Range = { 10, 100 },
+	Increment = 1,
+	CurrentValue = 60,
+	Flag = "AutoBlockDashRange",
+	Callback = function(value)
+		Feature.setDashRange(value)
+	end,
+})
+
+AutoGroup:CreateToggle({
+	Name = "自动普攻惩罚",
+	CurrentValue = false,
+	Flag = "AutoM1PunishToggle",
+	Callback = function(value)
+		if value then
+			Feature.startM1Punish()
+		else
+			Feature.stopM1Punish()
+		end
+	end,
+})
+
+local EspGroup = MainTab:AddRightGroupbox({ Name = "透视" })
+
+EspGroup:CreateToggle({
+	Name = "透视",
+	CurrentValue = false,
+	Flag = "EspToggle",
+	Callback = function(value)
+		if value then
+			Feature.startESP()
+		else
+			Feature.stopESP()
+		end
+	end,
+})
+
+local SemiGroup = MainTab:AddRightGroupbox({ Name = "半自动类" })
+
+SemiGroup:CreateToggle({
+	Name = "半自动上勾拳接冲刺",
+	CurrentValue = false,
+	Flag = "LoopDashToggle",
+	Callback = function(value)
+		if value then
+			Feature.startLoopDash()
+		else
+			Feature.stopLoopDash()
+		end
+	end,
+})
+
+SemiGroup:CreateToggle({
+	Name = "半自动侧闪普攻",
+	CurrentValue = false,
+	Flag = "SideDashM1Toggle",
+	Callback = function(value)
+		if value then
+			Feature.startSideDash()
+		else
+			Feature.stopSideDash()
+		end
+	end,
+})
+
+local OtherGroup = MainTab:AddRightGroupbox({ Name = "其他", Icon = "list" })
+
+OtherGroup:CreateToggle({
+	Name = "隐身",
+	CurrentValue = false,
+	Flag = "InvisibilityToggle",
+	Callback = function(value)
+		if value then
+			Feature.startInvisibility()
+		else
+			Feature.stopInvisibility()
+		end
+	end,
+})
+local SettingsTab = Window:CreateTab({ Name = "Settings", Icon = "settings" })
+SettingsTab:CreateConfigManager({ Name = "Configs", Side = "Left" })
+SettingsTab:CreateThemeManager({ Name = "Themes", Side = "Right" })
