@@ -2585,7 +2585,6 @@ do
 		de = require(rs.Shared.Enums.Movement.DirectionEnum)
 	end)
 	if oj then
-		local q = rs:WaitForChild("ByteNetReliable")
 		local zh = 0.6
 		local ok = {
 			ol = false,
@@ -2639,14 +2638,63 @@ do
 			end
 		end
 
+		local function qk_canAttack()
+			if not sc or not se then
+				return true
+			end
+			local blocked = false
+			pcall(function()
+				for _, stateName in ipairs({ "Stun", "Stunned", "Ragdoll", "Knockback", "Freeze", "Disabled" }) do
+					local st = se[stateName]
+					if st and sc:IsStateBlocked(st) then
+						blocked = true
+						break
+					end
+				end
+			end)
+			return not blocked
+		end
+
+		local function qk_sendAttack(active)
+			if not ip or not ip.Attack or type(ip.Attack.send) ~= "function" then
+				return
+			end
+			if active then
+				if not qk_canAttack() then
+					return
+				end
+				if not pcall(function()
+					ip.Attack.send({ pe = true })
+				end) then
+					if not pcall(function()
+						ip.Attack.send(true)
+					end) then
+						pcall(function()
+							ip.Attack.send()
+						end)
+					end
+				end
+			else
+				if not pcall(function()
+					ip.Attack.send({ pe = false })
+				end) then
+					if not pcall(function()
+						ip.Attack.send(false)
+					end) then
+						pcall(function()
+							ip.Attack.send()
+						end)
+					end
+				end
+			end
+		end
+
 		local function pd()
 			if ov then
 				return
 			end
 			ov = true
-			pcall(function()
-				q:FireServer(buffer.fromstring("a\001"))
-			end)
+			qk_sendAttack(true)
 		end
 
 		local function pf()
@@ -2654,9 +2702,7 @@ do
 				return
 			end
 			ov = false
-			pcall(function()
-				q:FireServer(buffer.fromstring("a\000"))
-			end)
+			qk_sendAttack(false)
 		end
 
 		local pg = {}
@@ -3027,6 +3073,7 @@ do
 		oi.mb = function() end
 	end
 end
+
 
 
 
