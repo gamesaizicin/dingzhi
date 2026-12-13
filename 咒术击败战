@@ -3457,6 +3457,9 @@ do
 	end
 end
 
+
+local Feature = {}
+
 do
     local nc = false
     local nccon
@@ -3674,6 +3677,7 @@ LocalGroup:CreateToggle({
 		end
 	end,
 })
+
 
 local qk = mt:AddLeftGroupbox({ Name = "自动格挡", Icon = "shield" })
 
