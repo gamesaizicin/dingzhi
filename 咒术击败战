@@ -2585,6 +2585,7 @@ do
 		de = require(rs.Shared.Enums.Movement.DirectionEnum)
 	end)
 	if oj then
+		local q = rs:WaitForChild("ByteNetReliable")
 		local zh = 0.6
 		local ok = {
 			ol = false,
@@ -2638,53 +2639,34 @@ do
 			end
 		end
 
-		local function qk_canAttack()
-			if not sc or not se then
-				return true
-			end
-			local blocked = false
-			pcall(function()
-				for _, stateName in ipairs({ "Stun", "Stunned", "Ragdoll", "Knockback", "Freeze", "Disabled" }) do
-					local st = se[stateName]
-					if st and sc:IsStateBlocked(st) then
-						blocked = true
-						break
-					end
-				end
-			end)
-			return not blocked
-		end
-
-		local function qk_sendAttack(active)
-			if not ip or not ip.Attack or type(ip.Attack.send) ~= "function" then
-				return
-			end
+		local function qk_triggerM1(active)
 			if active then
-				if not qk_canAttack() then
-					return
-				end
-				if not pcall(function()
-					ip.Attack.send({ pe = true })
-				end) then
+				if type(hc.ActivateSlot) == "function" then
 					if not pcall(function()
-						ip.Attack.send(true)
+						hc:ActivateSlot("M1", "Start")
 					end) then
 						pcall(function()
-							ip.Attack.send()
+							hc:ActivateSlot(0, "Start")
 						end)
 					end
+				elseif ac and type(ac.CastAbility) == "function" then
+					pcall(function()
+						ac:CastAbility("M1")
+					end)
 				end
 			else
-				if not pcall(function()
-					ip.Attack.send({ pe = false })
-				end) then
+				if type(hc.ActivateSlot) == "function" then
 					if not pcall(function()
-						ip.Attack.send(false)
+						hc:ActivateSlot("M1", "Stop")
 					end) then
 						pcall(function()
-							ip.Attack.send()
+							hc:ActivateSlot(0, "Stop")
 						end)
 					end
+				elseif ac and type(ac.StopAbility) == "function" then
+					pcall(function()
+						ac:StopAbility("M1")
+					end)
 				end
 			end
 		end
@@ -2694,7 +2676,7 @@ do
 				return
 			end
 			ov = true
-			qk_sendAttack(true)
+			qk_triggerM1(true)
 		end
 
 		local function pf()
@@ -2702,7 +2684,7 @@ do
 				return
 			end
 			ov = false
-			qk_sendAttack(false)
+			qk_triggerM1(false)
 		end
 
 		local pg = {}
@@ -3073,6 +3055,7 @@ do
 		oi.mb = function() end
 	end
 end
+
 
 
 
