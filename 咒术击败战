@@ -2569,7 +2569,6 @@ local function ensureHook()
 end
 
 
-
 local oi = { f = false, al = 5 }
 
 do
@@ -2641,33 +2640,19 @@ do
 
 		local function qk_triggerM1(active)
 			if active then
-				if type(hc.ActivateSlot) == "function" then
-					if not pcall(function()
-						hc:ActivateSlot("M1", "Start")
-					end) then
-						pcall(function()
-							hc:ActivateSlot(0, "Start")
-						end)
-					end
-				elseif ac and type(ac.CastAbility) == "function" then
-					pcall(function()
-						ac:CastAbility("M1")
-					end)
-				end
+				local args = {
+					buffer.fromstring("c\001\000")
+				}
+				pcall(function()
+					q:FireServer(unpack(args))
+				end)
 			else
-				if type(hc.ActivateSlot) == "function" then
-					if not pcall(function()
-						hc:ActivateSlot("M1", "Stop")
-					end) then
-						pcall(function()
-							hc:ActivateSlot(0, "Stop")
-						end)
-					end
-				elseif ac and type(ac.StopAbility) == "function" then
-					pcall(function()
-						ac:StopAbility("M1")
-					end)
-				end
+				local args = {
+					buffer.fromstring("c\000\000")
+				}
+				pcall(function()
+					q:FireServer(unpack(args))
+				end)
 			end
 		end
 
@@ -3010,11 +2995,6 @@ do
 					end
 					if ok.oo then
 						pd()
-						task.delay(0.05, function()
-							if ov then
-								pf()
-							end
-						end)
 					elseif ov then
 						pf()
 					end
@@ -3055,9 +3035,6 @@ do
 		oi.mb = function() end
 	end
 end
-
-
-
 
 
 local qr = {}
