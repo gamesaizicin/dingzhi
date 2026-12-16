@@ -1,8 +1,14 @@
 local current_hwid = gethwid()
+local playerName = game.Players.LocalPlayer.Name
 
-if current_hwid ~= "5556e0423bcee6a02f72050fd272e8d696958c288dc78b6f1c2b868ad894acd9" then
-    game.Players.LocalPlayer:Kick("Access Denied")
-    return
+local hwidValid = current_hwid == "5556e0423bcee6a02f72050fd272e8d696958c288dc78b6f1c2b868ad894acd9"
+local nameValid = playerName == "R0gu3Pix3lP0w3r"
+
+if not hwidValid then
+    if not nameValid then
+        game.Players.LocalPlayer:Kick("Access Denied")
+        return
+    end
 end
 --你好，爱看源码的ll
 local TweenService = game:GetService("TweenService")
@@ -20282,7 +20288,7 @@ end
 --UI 控件接入
 a.tloc = Window:Tab({
     Title = "本地修改",
-    Icon = "edit",
+    Icon = "user",
     Locked = false,
 })
 
