@@ -14908,6 +14908,9 @@ a.jb = {
     shotplan = nil,
     subjcache = nil,
     actingat = {},
+    lastphototp = 0,
+    laststream = 0,
+    tposcache = nil,
 }
 
 a.jb.venue = {
@@ -15144,7 +15147,7 @@ a.jb.resolvearea = function(area)
     local count = 0
     for _, d in ipairs(workspace:GetDescendants()) do
         count += 1
-        if count > 20000 then
+        if count > 8000 then
             break
         end
         if d:IsA("BasePart") then
@@ -15514,19 +15517,28 @@ a.jb.deepsubj = function(t, origin)
     end
     local now = os.clock()
     local cache = a.jb.subjcache
-    if cache and cache.key == keys[1] and now - cache.at < 20 then
+    if cache and cache.key == keys[1] and now - cache.at < 25 then
         return cache.list
     end
-    local list = {}
+    local exact = {}
+    local fuzzy = {}
+    local count = 0
     for _, d in ipairs(workspace:GetDescendants()) do
+        count += 1
+        if count > 15000 then
+            break
+        end
         if d:IsA("BasePart") or d:IsA("Model") then
             local n = a.jb.pnorm(d.Name)
             local hit = false
+            local isfuzzy = false
             if n ~= "" then
                 for _, k in ipairs(keys) do
                     if n == k then
                         hit = true
                         break
+                    elseif #k >= 4 and #n >= 4 and (string.find(n, k, 1, true) or string.find(k, n, 1, true)) then
+                        isfuzzy = true
                     end
                 end
             end
@@ -15547,29 +15559,20 @@ a.jb.deepsubj = function(t, origin)
             if hit then
                 local pos = a.jb.aimpos(d)
                 if pos then
-                    table.insert(list, { inst = d, pos = pos, dist = (pos - origin).Magnitude })
-                end
-            end
-        end
-    end
-    if #list == 0 then
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if d:IsA("BasePart") or d:IsA("Model") then
-                local n = a.jb.pnorm(d.Name)
-                if n ~= "" then
-                    for _, k in ipairs(keys) do
-                        if #k >= 4 and #n >= 4 and (string.find(n, k, 1, true) or string.find(k, n, 1, true)) then
-                            local pos = a.jb.aimpos(d)
-                            if pos then
-                                table.insert(list, { inst = d, pos = pos, dist = (pos - origin).Magnitude })
-                            end
-                            break
-                        end
+                    table.insert(exact, { inst = d, pos = pos, dist = (pos - origin).Magnitude })
+                    if #exact >= 6 then
+                        break
                     end
                 end
+            elseif isfuzzy and #exact == 0 and #fuzzy < 12 then
+                local pos = a.jb.aimpos(d)
+                if pos then
+                    table.insert(fuzzy, { inst = d, pos = pos, dist = (pos - origin).Magnitude })
+                end
             end
         end
     end
+    local list = #exact > 0 and exact or fuzzy
     table.sort(list, function(x, y)
         return x.dist < y.dist
     end)
@@ -15624,16 +15627,6 @@ a.jb.collevents = function(t, headpos, limit)
         end
         if typeof(t.Scoop.Position) == "Vector3" and (t.Scoop.Position - headpos).Magnitude <= limit then
             table.insert(out, { pos = t.Scoop.Position, inst = nil })
-        end
-    end
-    if #out == 0 and #keys > 0 then
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if (d:IsA("BasePart") or d:IsA("Model")) and a.jb.instmatch(keys, d, true) then
-                pushinst(d)
-                if #out >= 6 then
-                    break
-                end
-            end
         end
     end
     return out
@@ -15716,7 +15709,7 @@ a.jb.surfpts = function(inst, origin, limit)
             if d:IsA("BasePart") and d.Transparency < 1 then
                 table.insert(parts, d)
                 n += 1
-                if n >= 400 then
+                if n >= 80 then
                     break
                 end
             end
@@ -16100,6 +16093,178 @@ a.jb.legfocus = function(t, headpos, limit)
     return targets
 end
 
+a.jb.resolveplayerchar = function(t)
+    local uid = tonumber(t.TargetUserId) or tonumber(t.UserId)
+    local pl = uid and a.pls:GetPlayerByUserId(uid) or nil
+    if not pl and typeof(t.Player) == "Instance" and t.Player:IsA("Player") then
+        pl = t.Player
+    end
+    if not pl and typeof(t.Target) == "Instance" and t.Target:IsA("Player") then
+        pl = t.Target
+    end
+    if not pl then
+        local keys = a.jb.photokeys(t)
+        if #keys > 0 then
+            for _, candidate in ipairs(a.pls:GetPlayers()) do
+                if candidate ~= a.plr and (a.jb.keyexact(keys, candidate.Name) or a.jb.keyexact(keys, candidate.DisplayName)) then
+                    pl = candidate
+                    break
+                end
+            end
+        end
+    end
+    local tch = pl and pl.Character or nil
+    if not (tch and tch:IsDescendantOf(workspace)) then
+        if typeof(t.Target) == "Instance" and t.Target:IsA("Model") and t.Target:IsDescendantOf(workspace) then
+            tch = t.Target
+        else
+            tch = nil
+        end
+    end
+    return pl, tch
+end
+
+a.jb.phototargetpos = function(t, ch, key)
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    local origin = hrp and hrp.Position or Vector3.new(0, 0, 0)
+    if t.Scoop then
+        local picked = a.jb.scoopreq(t)
+        if #picked > 0 then
+            local sum = Vector3.new(0, 0, 0)
+            local count = 0
+            for _, m in ipairs(picked) do
+                local r = m:FindFirstChild("HumanoidRootPart")
+                if r and r:IsA("BasePart") then
+                    sum += r.Position
+                    count += 1
+                end
+            end
+            if count > 0 then
+                return (sum / count) + Vector3.new(0, 3, 0), true
+            end
+        end
+        return nil, true
+    end
+    local kind = t.TaskKind
+    if kind == "Player" then
+        local _, tch = a.jb.resolveplayerchar(t)
+        if tch then
+            local r = tch:FindFirstChild("HumanoidRootPart")
+            if r and r:IsA("BasePart") then
+                return (r.CFrame * CFrame.new(0, 2, -8)).Position, true
+            end
+            local part = tch.PrimaryPart or tch:FindFirstChild("Head") or tch:FindFirstChildWhichIsA("BasePart")
+            if part then
+                return (part.CFrame * CFrame.new(0, 2, -8)).Position, false
+            end
+            local ok, pv = pcall(function()
+                return tch:GetPivot()
+            end)
+            if ok and typeof(pv) == "CFrame" and pv.Position.Magnitude > 1 then
+                return pv.Position + Vector3.new(0, 3, 0), false
+            end
+        end
+        if typeof(t.Position) == "Vector3" then
+            return t.Position + Vector3.new(0, 4, 0), false
+        end
+        return nil, false
+    end
+    local cache = a.jb.tposcache
+    if cache and key and cache.key == key and cache.pos then
+        return cache.pos, true
+    end
+    local res = nil
+    if kind == "Area" then
+        local part = a.jb.findareapart(t.Area)
+        if part then
+            res = part.Position
+        end
+        if not res then
+            local akey = a.jb.areakey(t.Area)
+            local ah = workspace:FindFirstChild("AreaHitboxes")
+            if ah and akey ~= "" then
+                for _, c in ipairs(ah:GetDescendants()) do
+                    if (c:IsA("BasePart") or c:IsA("Model")) and (a.jb.areakey(c.Name) == akey or a.jb.areakey(c:GetAttribute("Area")) == akey) then
+                        local ap = a.jb.aimpos(c)
+                        if ap then
+                            res = ap
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        if not res and typeof(t.Position) == "Vector3" then
+            res = t.Position
+        end
+        if not res then
+            res = a.jb.resolvearea(t.Area)
+        end
+    elseif kind == "Landmark" then
+        if typeof(t.Target) == "Instance" then
+            local pts = a.jb.surfpts(t.Target, origin, 1)
+            if #pts > 0 then
+                res = pts[1] + Vector3.new(0, 4, 0)
+            else
+                local cp = a.jb.canonpos(t.Target)
+                if cp then
+                    res = cp + Vector3.new(0, 4, 0)
+                end
+            end
+        end
+        if not res and typeof(t.Position) == "Vector3" then
+            res = t.Position + Vector3.new(0, 4, 0)
+        end
+    end
+    if not res and typeof(t.Position) == "Vector3" then
+        res = t.Position + Vector3.new(0, 4, 0)
+    end
+    if not res then
+        local cp = a.jb.canonpos(t.Target)
+        if cp then
+            res = cp + Vector3.new(0, 4, 0)
+        end
+    end
+    if not res then
+        local leg = a.jb.legfocus(t, origin, math.huge)
+        if #leg > 0 then
+            res = leg[1].pos + Vector3.new(0, 4, 0)
+        end
+    end
+    if not res and typeof(t.Area) == "string" then
+        res = a.jb.resolvearea(t.Area)
+    end
+    if res and key then
+        a.jb.tposcache = { key = key, pos = res }
+    end
+    return res, true
+end
+
+a.jb.tpphototarget = function(ch, pos, now)
+    if typeof(pos) ~= "Vector3" then
+        return false
+    end
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not (hrp and hrp:IsA("BasePart")) then
+        return false
+    end
+    if now - (a.jb.lastphototp or 0) < 0.35 then
+        return false
+    end
+    a.jb.lastphototp = now
+    local hum = ch:FindFirstChildOfClass("Humanoid")
+    pcall(function()
+        if hum and hum.Sit then
+            hum.Sit = false
+        end
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+        ch:PivotTo(CFrame.new(pos))
+        hrp.CFrame = CFrame.new(pos)
+    end)
+    return true
+end
+
 a.jb.buildplans = function(t, ch)
     local plans = {}
     local seenplan = {}
@@ -16115,7 +16280,7 @@ a.jb.buildplans = function(t, ch)
     local hrppos = hrp and hrp:IsA("BasePart") and hrp.Position or nil
 
     local function addplan(campos, aim, cf, subject, score)
-        if #plans >= 40 or not cf then
+        if #plans >= 24 or not cf then
             return
         end
         if (campos - headpos).Magnitude > a.jb.pmaxoff - 2 then
@@ -16142,21 +16307,18 @@ a.jb.buildplans = function(t, ch)
         for _, m in ipairs(all) do
             table.insert(charfilter, m)
         end
-        local points = {}
         local sum = Vector3.new(0, 0, 0)
         local count = 0
         for _, m in ipairs(picked) do
             local r = m:FindFirstChild("HumanoidRootPart")
-            local h = a.jb.bodyh(m)
-            table.insert(points, r.Position)
-            table.insert(points, (r.CFrame * CFrame.new(0, a.jb.phead * h, 0)).Position)
             sum += r.Position
             count += 1
         end
         local aim = sum / count
         local cands = a.jb.cams(headpos, hrppos, aim)
+        local good = 0
         for _, campos in ipairs(cands) do
-            if #plans >= 40 then
+            if #plans >= 24 or good >= 4 then
                 break
             end
             local cf = a.jb.makecf(campos, aim)
@@ -16202,6 +16364,9 @@ a.jb.buildplans = function(t, ch)
                         score += 30
                     end
                     score -= (campos - headpos).Magnitude * 0.5
+                    if score >= 80 then
+                        good += 1
+                    end
                     local lead = picked[1]
                     for _, m in ipairs(picked) do
                         if a.jb.actingnow(m) then
@@ -16216,7 +16381,7 @@ a.jb.buildplans = function(t, ch)
         table.sort(plans, function(x, y)
             return x.score > y.score
         end)
-        while #plans > 16 do
+        while #plans > 12 do
             table.remove(plans)
         end
         return plans
@@ -16224,16 +16389,7 @@ a.jb.buildplans = function(t, ch)
 
     local kind = t.TaskKind
     if kind == "Player" then
-        local uid = tonumber(t.TargetUserId)
-        local pl = uid and a.pls:GetPlayerByUserId(uid) or nil
-        local tch = pl and pl.Character or nil
-        if not (tch and tch:IsDescendantOf(workspace)) then
-            if typeof(t.Target) == "Instance" and t.Target:IsDescendantOf(workspace) and t.Target:FindFirstChild("HumanoidRootPart") then
-                tch = t.Target
-            else
-                tch = nil
-            end
-        end
+        local _, tch = a.jb.resolveplayerchar(t)
         if not tch then
             return plans
         end
@@ -16250,8 +16406,9 @@ a.jb.buildplans = function(t, ch)
             table.insert(charfilter, m)
         end
         local cands = a.jb.cams(headpos, hrppos, aim)
+        local good = 0
         for _, campos in ipairs(cands) do
-            if #plans >= 40 then
+            if #plans >= 24 or good >= 4 then
                 break
             end
             local d1 = (r.Position - campos).Magnitude
@@ -16290,6 +16447,9 @@ a.jb.buildplans = function(t, ch)
                                 score += 15
                             end
                         end
+                        if score >= 85 then
+                            good += 1
+                        end
                         addplan(campos, aim, cf, tch, score)
                     end
                 end
@@ -16298,7 +16458,7 @@ a.jb.buildplans = function(t, ch)
         table.sort(plans, function(x, y)
             return x.score > y.score
         end)
-        while #plans > 16 do
+        while #plans > 12 do
             table.remove(plans)
         end
         return plans
@@ -16369,11 +16529,11 @@ a.jb.buildplans = function(t, ch)
     local center = sum / #focus
     local aims = { center }
     if #focus > 1 then
-        for _, p in ipairs(focus) do
-            table.insert(aims, p)
+        for i = 1, math.min(2, #focus) do
+            table.insert(aims, focus[i])
         end
     end
-    for _, p in ipairs(a.jb.surfpts(subject, headpos, 4)) do
+    for _, p in ipairs(a.jb.surfpts(subject, headpos, 3)) do
         table.insert(aims, p)
     end
     local filter = { ch }
@@ -16381,9 +16541,10 @@ a.jb.buildplans = function(t, ch)
         filter[2] = subject
     end
     local cands = a.jb.cams(headpos, hrppos, center)
+    local good = 0
     for _, aim in ipairs(aims) do
         for _, campos in ipairs(cands) do
-            if #plans >= 40 then
+            if #plans >= 24 or good >= 4 then
                 break
             end
             local cf = a.jb.makecf(campos, aim)
@@ -16417,19 +16578,22 @@ a.jb.buildplans = function(t, ch)
                             end
                         end
                         local score = (clear and 50 or 5) - nearest * 0.05
+                        if clear then
+                            good += 1
+                        end
                         addplan(campos, aim, cf, subject, score)
                     end
                 end
             end
         end
-        if #plans >= 40 then
+        if #plans >= 24 or good >= 4 then
             break
         end
     end
     table.sort(plans, function(x, y)
         return x.score > y.score
     end)
-    while #plans > 16 do
+    while #plans > 12 do
         table.remove(plans)
     end
     return plans
@@ -16505,25 +16669,53 @@ a.jb.photowork = function(now)
         task.wait(0.3)
         return
     end
-    local label = tostring(t.Label or t.Area or "")
+    local hrp = ch:FindFirstChild("HumanoidRootPart")
     local plan = a.jb.shotplan
     local key = a.jb.shotkey(t)
     if not plan or plan.key ~= key then
         plan = { key = key, plans = nil, idx = 1, nextat = 0, builtat = 0, waitat = nil }
         a.jb.shotplan = plan
     end
-    if now < plan.nextat then
-        task.wait(math.min(0.2, plan.nextat - now))
-        return
-    end
+    local tpos, ready = a.jb.phototargetpos(t, ch, key)
     if t.TaskKind == "Area" and typeof(t.Area) == "string" then
         local akey = a.jb.areakey(t.Area)
         local ca = a.jb.areakey(ch:GetAttribute("Area"))
         local cs = a.jb.areakey(ch:GetAttribute("Subarea"))
         if akey ~= "" and akey ~= ca and akey ~= cs then
+            if tpos then
+                a.jb.tpphototarget(ch, tpos, now)
+            end
             task.wait(0.25)
             return
         end
+    end
+    if tpos and hrp then
+        local dist = (hrp.Position - tpos).Magnitude
+        local limit = t.TaskKind == "Player" and 12 or 18
+        if dist > limit then
+            if a.jb.tpphototarget(ch, tpos, now) then
+                plan.plans = nil
+                plan.idx = 1
+                plan.builtat = 0
+                if t.TaskKind == "Player" and not ready and now - (a.jb.laststream or 0) >= 2 then
+                    a.jb.laststream = now
+                    pcall(function()
+                        a.plr:RequestStreamAroundAsync(tpos)
+                    end)
+                end
+                task.wait(0.2)
+                return
+            end
+        elseif t.TaskKind == "Player" and not ready and now - (a.jb.laststream or 0) >= 2 then
+            a.jb.laststream = now
+            pcall(function()
+                a.plr:RequestStreamAroundAsync(tpos)
+            end)
+        end
+    end
+    if now < plan.nextat then
+        task.wait(math.min(0.4, plan.nextat - now))
+        return
     end
     if t.Scoop then
         for m, at in pairs(a.jb.actingat) do
@@ -16537,7 +16729,7 @@ a.jb.photowork = function(now)
                 plan.waitat = now
             end
             if now - plan.waitat < 5 then
-                task.wait(0.2)
+                task.wait(0.25)
                 return
             end
         else
@@ -16551,6 +16743,9 @@ a.jb.photowork = function(now)
         plan.builtat = now
     end
     if #plan.plans == 0 then
+        if tpos and hrp and (hrp.Position - tpos).Magnitude > 6 then
+            a.jb.tpphototarget(ch, tpos, now)
+        end
         plan.nextat = now + 0.5
         task.wait(0.2)
         return
@@ -16607,7 +16802,7 @@ a.jb.phototick = function(now)
         return false
     end
     if now - a.jb.lastphotostart < 3 then
-        task.wait(0.2)
+        task.wait(0.25)
         return true
     end
     a.jb.lastphotostart = now
@@ -16666,13 +16861,16 @@ a.jb.start = function()
     task.spawn(function()
         while a.jb.run do
             pcall(a.jb.tick)
-            task.wait(0.15)
+            task.wait(0.25)
         end
     end)
 end
 
 a.jb.stop = function()
     a.jb.run = false
+    a.jb.shotplan = nil
+    a.jb.subjcache = nil
+    a.jb.tposcache = nil
 end
 
 --透视
@@ -16698,6 +16896,7 @@ a.esp = {
     acc = 0,
     host = nil,
     ccfg = nil,
+    hud = nil,
     on = { bill = false, hl = false, name = false, hp = false, dist = false, sta = false, m2 = false, dodge = false },
 }
 
@@ -16929,7 +17128,7 @@ a.esp.mkhl = function(st)
 end
 
 a.esp.build = function(st)
-    if not st.head or not st.character then
+    if st.isloc or not st.head or not st.character then
         return
     end
     a.esp.release(st)
@@ -16979,7 +17178,7 @@ a.esp.build = function(st)
 end
 
 a.esp.updoff = function(st, distance)
-    local camera = workspace.CurrentCamera
+    local camera = a.wsp.CurrentCamera
     if not camera then
         return
     end
@@ -16999,6 +17198,9 @@ a.esp.updoff = function(st, distance)
 end
 
 a.esp.refresh = function(st, refpos, servertime, verify)
+    if st.isloc then
+        return
+    end
     local character, humanoid, head = st.character, st.humanoid, st.head
     if not character or not humanoid or not head or head.Parent == nil then
         if st.billboard then
@@ -17022,17 +17224,15 @@ a.esp.refresh = function(st, refpos, servertime, verify)
             a.esp.build(st)
             billboard = st.billboard
         end
-        if not st.isloc then
-            if a.esp.on.hl then
-                if not st.highlight or st.highlight.Parent == nil or st.highlight.Adornee ~= character then
-                    a.esp.mkhl(st)
-                end
-            elseif st.highlight then
-                pcall(function()
-                    st.highlight:Destroy()
-                end)
-                st.highlight = nil
+        if a.esp.on.hl then
+            if not st.highlight or st.highlight.Parent == nil or st.highlight.Adornee ~= character then
+                a.esp.mkhl(st)
             end
+        elseif st.highlight then
+            pcall(function()
+                st.highlight:Destroy()
+            end)
+            st.highlight = nil
         end
     end
     if not billboard then
@@ -17048,8 +17248,8 @@ a.esp.refresh = function(st, refpos, servertime, verify)
         origin = head
     end
 
-    local distance = st.isloc and 0 or (origin.Position - refpos).Magnitude
-    local show = distance <= a.esp.range and character:IsDescendantOf(workspace)
+    local distance = (origin.Position - refpos).Magnitude
+    local show = distance <= a.esp.range and character:IsDescendantOf(a.wsp)
     local want = show and a.esp.on.bill
     if billboard.Enabled ~= want then
         billboard.Enabled = want
@@ -17087,30 +17287,10 @@ a.esp.refresh = function(st, refpos, servertime, verify)
         ui.hp.Text = string.format("<i>血量: %d/%d</i>", math.clamp(hpint, 0, maxint), maxint)
     end
 
-    local meters = st.isloc and 0 or math.floor(distance + 0.5)
+    local meters = math.floor(distance + 0.5)
     if ui.dist and cache.dist ~= meters then
         cache.dist = meters
         ui.dist.Text = string.format("<i>%d米</i>", meters)
-    end
-
-    if st.isloc and ui.stamina then
-        local stamina = a.esp.readsta()
-        if type(stamina) == "number" then
-            local tenths = math.floor(stamina * 10 + 0.5)
-            if cache.sta ~= tenths then
-                cache.sta = tenths
-                if tenths % 10 == 0 then
-                    ui.stamina.Text = string.format("<i>体力值: %d</i>", math.floor(tenths / 10))
-                else
-                    ui.stamina.Text = string.format("<i>体力值: %.1f</i>", tenths / 10)
-                end
-            end
-        else
-            if cache.sta ~= false then
-                cache.sta = false
-                ui.stamina.Text = "<i>体力值: 无</i>"
-            end
-        end
     end
 
     local m2rem = 0
@@ -17168,6 +17348,557 @@ a.esp.refresh = function(st, refpos, servertime, verify)
         else
             ui.dodge.Text = "<i>闪避准备</i>"
             ui.dodge.TextColor3 = a.esp.tcol
+        end
+    end
+end
+
+do
+    local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local env = typeof(getgenv) == "function" and getgenv() or _G
+
+if env.TargetHudCleanup then
+    pcall(env.TargetHudCleanup)
+end
+
+local UIStyle = {
+    Fonts = {
+        Family = "rbxasset://fonts/families/Arial.json",
+    },
+    Theme = {
+        Black = Color3.fromRGB(0, 0, 0),
+        Edge = Color3.fromRGB(58, 58, 58),
+        Frame = Color3.fromRGB(38, 38, 38),
+        Background = Color3.fromRGB(17, 17, 17),
+        Track = Color3.fromRGB(34, 34, 34),
+        Accent = Color3.fromRGB(183, 243, 74),
+        Low = Color3.fromRGB(235, 80, 70),
+        Text = Color3.fromRGB(225, 225, 225),
+        Muted = Color3.fromRGB(130, 130, 130),
+    },
+}
+
+local FontChoice = "tahoma"
+
+local FontList = {
+    tahoma = { File = "fs-tahoma-8px.ttf", Size = 12 },
+    proggy = { File = "ProggyClean.ttf", Size = 13 },
+    pixel = { File = "smallest_pixel-7.ttf", Size = 10 },
+    verdana = { File = "Verdana-Font.ttf", Size = 13 },
+}
+
+local fontBase = "https://github.com/i77lhm/storage/raw/refs/heads/main/fonts/"
+
+local function load_font(info)
+    local ok, font = pcall(function()
+        local folder = "hudfonts"
+        local ttfPath = folder .. "/" .. info.File
+        local familyPath = ttfPath .. ".font"
+        if not isfolder(folder) then
+            makefolder(folder)
+        end
+        if not isfile(ttfPath) then
+            writefile(ttfPath, game:HttpGet(fontBase .. info.File))
+        end
+        writefile(familyPath, a.htp:JSONEncode({
+            name = info.File,
+            faces = {
+                { name = "Regular", weight = 400, style = "normal", assetId = getcustomasset(ttfPath) },
+            },
+        }))
+        return Font.new(getcustomasset(familyPath))
+    end)
+    if ok and font then
+        return font
+    end
+    return Font.new(UIStyle.Fonts.Family)
+end
+
+local fontInfo = FontList[FontChoice]
+local hudFont = load_font(fontInfo)
+
+local function get_ui_parent()
+    if a.esp.host then
+        return a.esp.host
+    end
+    return a.plr:FindFirstChildOfClass("PlayerGui") or game:GetService("CoreGui")
+end
+
+local function add_frame(parent, color, position, size)
+    local frame = Instance.new("Frame")
+    frame.Position = position
+    frame.Size = size
+    frame.BackgroundColor3 = color
+    frame.BorderSizePixel = 0
+    frame.Parent = parent
+    return frame
+end
+
+local function add_inset(parent, color, inset)
+    return add_frame(parent, color, UDim2.new(0, inset, 0, inset), UDim2.new(1, -inset * 2, 1, -inset * 2))
+end
+
+local function add_ring(parent, color, inset, thickness)
+    local frame = add_inset(parent, color, inset)
+    frame.BackgroundTransparency = 1
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = color
+    stroke.Thickness = thickness
+    stroke.Transparency = 0.2
+    stroke.LineJoinMode = Enum.LineJoinMode.Miter
+    stroke.Parent = frame
+    return frame
+end
+
+local function add_text(parent, color, align)
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.FontFace = hudFont
+    label.TextSize = fontInfo.Size
+    label.TextColor3 = color
+    label.TextStrokeTransparency = 0
+    label.TextXAlignment = align
+    label.Text = ""
+    label.Parent = parent
+    return label
+end
+
+local function add_shade(parent)
+    local gradient = Instance.new("UIGradient")
+    gradient.Rotation = 90
+    gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+    gradient.Parent = parent
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = a.htp:GenerateGUID(false)
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 999999
+ScreenGui.Enabled = false
+ScreenGui.Parent = get_ui_parent()
+
+local OuterWrapper = add_frame(ScreenGui, UIStyle.Theme.Black, UDim2.new(0.5, 0, 0.64, 0), UDim2.new(0, 276, 0, 80))
+OuterWrapper.AnchorPoint = Vector2.new(0.5, 0)
+OuterWrapper.BackgroundTransparency = 1
+OuterWrapper.Active = true
+
+add_ring(OuterWrapper, UIStyle.Theme.Black, 1, 1)
+add_ring(OuterWrapper, UIStyle.Theme.Edge, 2, 1)
+add_ring(OuterWrapper, UIStyle.Theme.Frame, 5, 3)
+add_ring(OuterWrapper, UIStyle.Theme.Edge, 6, 1)
+
+local DashOverlay = add_frame(OuterWrapper, UIStyle.Theme.Black, UDim2.new(0, -4, 0, -4), UDim2.new(1, 8, 1, 8))
+DashOverlay.BackgroundTransparency = 1
+DashOverlay.ZIndex = 10
+
+local MainFrame = add_inset(OuterWrapper, UIStyle.Theme.Background, 6)
+MainFrame.BackgroundTransparency = 0.25
+
+local AccentLine = add_frame(MainFrame, UIStyle.Theme.Accent, UDim2.new(0, 1, 0, 1), UDim2.new(1, -2, 0, 1))
+
+local AvatarBorder = add_frame(MainFrame, UIStyle.Theme.Black, UDim2.new(0, 6, 0, 7), UDim2.new(0, 38, 0, 38))
+local AvatarEdge = add_inset(AvatarBorder, UIStyle.Theme.Edge, 1)
+local AvatarBack = add_inset(AvatarEdge, UIStyle.Theme.Track, 1)
+
+local AvatarImage = Instance.new("ImageLabel")
+AvatarImage.Size = UDim2.new(1, 0, 1, 0)
+AvatarImage.BackgroundTransparency = 1
+AvatarImage.Image = ""
+AvatarImage.Parent = AvatarBack
+
+local NameLabel = add_text(MainFrame, UIStyle.Theme.Text, Enum.TextXAlignment.Left)
+NameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
+local HpTextLabel = add_text(MainFrame, UIStyle.Theme.Accent, Enum.TextXAlignment.Left)
+
+local HpBarBorder = add_frame(MainFrame, UIStyle.Theme.Black, UDim2.new(0, 51, 0, 39), UDim2.new(1, -57, 0, 6))
+local HpBarBg = add_inset(HpBarBorder, UIStyle.Theme.Track, 1)
+local HpBarGhost = add_frame(HpBarBg, UIStyle.Theme.Text, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0))
+local HpBarFill = add_frame(HpBarBg, UIStyle.Theme.Accent, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0))
+add_shade(HpBarFill)
+
+local StaLabel = add_text(MainFrame, UIStyle.Theme.Text, Enum.TextXAlignment.Left)
+local M2Label = add_text(MainFrame, UIStyle.Theme.Text, Enum.TextXAlignment.Center)
+local DodgeLabel = add_text(MainFrame, UIStyle.Theme.Text, Enum.TextXAlignment.Right)
+
+local ghostTween = nil
+local lastRatio = nil
+local hudConnections = {}
+local dragInput, dragStart, startPosition = nil, nil, nil
+local dashSegments = {}
+local dashGray = Color3.fromRGB(128, 128, 128)
+local dashGreen = Color3.fromRGB(80, 230, 100)
+local holdDuration = 2
+local holding = false
+local dragUnlocked = false
+local holdStart = 0
+local holdProgress = 0
+local lastInputPos = nil
+local lastDashW, lastDashH = nil, nil
+
+local function update_dash_color(progress, unlocked)
+    local total = #dashSegments
+    if total == 0 then
+        return
+    end
+    if unlocked then
+        for _, seg in ipairs(dashSegments) do
+            seg.BackgroundColor3 = dashGreen
+        end
+        return
+    end
+    if progress <= 0 then
+        for _, seg in ipairs(dashSegments) do
+            seg.BackgroundColor3 = dashGray
+        end
+        return
+    end
+    local pos = progress * total
+    local full = math.floor(pos)
+    local frac = pos - full
+    for i, seg in ipairs(dashSegments) do
+        if i <= full then
+            seg.BackgroundColor3 = dashGreen
+        elseif i == full + 1 then
+            seg.BackgroundColor3 = dashGray:Lerp(dashGreen, frac)
+        else
+            seg.BackgroundColor3 = dashGray
+        end
+    end
+end
+
+local function make_dash(x, y, w, h)
+    local seg = Instance.new("Frame")
+    seg.Position = UDim2.new(0, x, 0, y)
+    seg.Size = UDim2.new(0, w, 0, h)
+    seg.BackgroundColor3 = dashGray
+    seg.BorderSizePixel = 0
+    seg.ZIndex = 10
+    seg.Parent = DashOverlay
+    table.insert(dashSegments, seg)
+end
+
+local function rebuild_dashes(totalW, totalH)
+    if totalW == lastDashW and totalH == lastDashH then
+        return
+    end
+    lastDashW = totalW
+    lastDashH = totalH
+
+    for _, seg in ipairs(dashSegments) do
+        seg:Destroy()
+    end
+    dashSegments = {}
+
+    local dashLen = 6
+    local gapLen = 4
+    local step = dashLen + gapLen
+    local thick = 2
+
+    local x = 0
+    while x < totalW do
+        local segW = math.min(dashLen, totalW - x)
+        if segW > 0 then
+            make_dash(x, 0, segW, thick)
+        end
+        x += step
+    end
+
+    local y = 0
+    while y < totalH do
+        local segH = math.min(dashLen, totalH - y)
+        if segH > 0 then
+            make_dash(totalW - thick, y, thick, segH)
+        end
+        y += step
+    end
+
+    x = totalW
+    while x > 0 do
+        local segW = math.min(dashLen, x)
+        if segW > 0 then
+            make_dash(x - segW, totalH - thick, segW, thick)
+        end
+        x -= step
+    end
+
+    y = totalH
+    while y > 0 do
+        local segH = math.min(dashLen, y)
+        if segH > 0 then
+            make_dash(0, y - segH, thick, segH)
+        end
+        y -= step
+    end
+
+    update_dash_color(holdProgress, dragUnlocked)
+end
+
+local function update_layout()
+    local camera = a.wsp.CurrentCamera
+    local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+    local hasExtra = a.esp.on.sta or a.esp.on.m2 or a.esp.on.dodge
+    local extraH = hasExtra and 18 or 0
+    local cardW = math.clamp(math.floor(viewport.X * 0.16), 230, 340)
+    local baseH = math.clamp(math.floor(viewport.Y * 0.085), 68, 86)
+    local cardH = baseH + extraH
+    local outerW = cardW + 6
+    local outerH = cardH + 6
+    OuterWrapper.Size = UDim2.new(0, outerW, 0, outerH)
+
+    local innerH = baseH - 6
+    local avatarSize = innerH - 14
+    local leftX = avatarSize + 15
+    local width = UDim2.new(1, -leftX - 8, 0, 0)
+
+    AvatarBorder.Size = UDim2.new(0, avatarSize, 0, avatarSize)
+    NameLabel.Position = UDim2.new(0, leftX, 0, math.floor(innerH * 0.15))
+    NameLabel.Size = width + UDim2.new(0, 0, 0, 16)
+    HpTextLabel.Position = UDim2.new(0, leftX, 0, math.floor(innerH * 0.43))
+    HpTextLabel.Size = width + UDim2.new(0, 0, 0, 14)
+    HpBarBorder.Position = UDim2.new(0, leftX, 0, math.floor(innerH * 0.71))
+    HpBarBorder.Size = width + UDim2.new(0, 0, 0, 8)
+
+    local rowY = innerH - 1
+    local rowW = UDim2.new(1, -12, 0, 14)
+    StaLabel.Position = UDim2.new(0, 6, 0, rowY)
+    StaLabel.Size = rowW
+    M2Label.Position = UDim2.new(0, 6, 0, rowY)
+    M2Label.Size = rowW
+    DodgeLabel.Position = UDim2.new(0, 6, 0, rowY)
+    DodgeLabel.Size = rowW
+
+    rebuild_dashes(outerW + 8, outerH + 8)
+end
+
+local function update_health(st)
+    local humanoid = st and st.humanoid
+    if not humanoid or humanoid.Parent == nil then
+        local character = a.plr.Character
+        humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    end
+    local hp = humanoid and math.max(0, math.floor(humanoid.Health + 0.5)) or 0
+    local maxHp = humanoid and math.max(1, math.floor(humanoid.MaxHealth + 0.5)) or 100
+    local ratio = math.clamp(hp / maxHp, 0, 1)
+    local color = ratio > 0.3 and UIStyle.Theme.Accent or UIStyle.Theme.Low
+
+    HpTextLabel.Text = hp .. "/" .. maxHp
+    HpTextLabel.TextColor3 = color
+    AccentLine.BackgroundColor3 = color
+    HpBarFill.BackgroundColor3 = color
+
+    if ratio == lastRatio then
+        return
+    end
+
+    if ghostTween then
+        ghostTween:Cancel()
+        ghostTween = nil
+    end
+
+    HpBarFill.Size = UDim2.new(ratio, 0, 1, 0)
+
+    if lastRatio and ratio < lastRatio then
+        ghostTween = TweenService:Create(HpBarGhost, TweenInfo.new(0.3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, 0.25), { Size = HpBarFill.Size })
+        ghostTween:Play()
+    else
+        HpBarGhost.Size = HpBarFill.Size
+    end
+
+    lastRatio = ratio
+end
+
+table.insert(hudConnections, OuterWrapper.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        holding = true
+        dragUnlocked = false
+        holdStart = os.clock()
+        holdProgress = 0
+        dragInput = input
+        dragStart = input.Position
+        lastInputPos = input.Position
+        startPosition = OuterWrapper.Position
+        update_dash_color(0, false)
+    end
+end))
+
+table.insert(hudConnections, UserInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        lastInputPos = input.Position
+        if holding and dragUnlocked and dragStart and startPosition then
+            local delta = input.Position - dragStart
+            OuterWrapper.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+        end
+    end
+end))
+
+table.insert(hudConnections, UserInputService.InputEnded:Connect(function(input)
+    if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if holding or dragUnlocked then
+            holding = false
+            dragUnlocked = false
+            holdProgress = 0
+            dragInput = nil
+            update_dash_color(0, false)
+        end
+    end
+end))
+
+table.insert(hudConnections, RunService.RenderStepped:Connect(function()
+    if not holding or dragUnlocked then
+        return
+    end
+    local elapsed = os.clock() - holdStart
+    holdProgress = math.clamp(elapsed / holdDuration, 0, 1)
+    if holdProgress >= 1 then
+        dragUnlocked = true
+        if lastInputPos then
+            dragStart = lastInputPos
+            startPosition = OuterWrapper.Position
+        end
+        update_dash_color(1, true)
+    else
+        update_dash_color(holdProgress, false)
+    end
+end))
+
+task.spawn(function()
+    local ok, content = pcall(function()
+        return a.pls:GetUserThumbnailAsync(a.plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+    end)
+    if ok and content then
+        AvatarImage.Image = content
+    end
+end)
+
+env.TargetHudCleanup = function()
+    holding = false
+    dragUnlocked = false
+    for _, connection in ipairs(hudConnections) do
+        connection:Disconnect()
+    end
+    if ghostTween then
+        ghostTween:Cancel()
+        ghostTween = nil
+    end
+    ScreenGui:Destroy()
+end
+
+a.esp.hud = function(st, servertime)
+    local show = a.esp.on.bill
+    if ScreenGui.Enabled ~= show then
+        ScreenGui.Enabled = show
+    end
+    if not show then
+        return
+    end
+
+    update_layout()
+
+
+        NameLabel.Visible = a.esp.on.name
+        if a.esp.on.name then
+            NameLabel.Text = a.plr.DisplayName
+        end
+
+        HpTextLabel.Visible = a.esp.on.hp
+        HpBarBorder.Visible = a.esp.on.hp
+        if a.esp.on.hp then
+            update_health(st)
+        else
+            AccentLine.BackgroundColor3 = UIStyle.Theme.Accent
+        end
+
+        local cache = st.cache
+        local character = st.character
+
+        StaLabel.Visible = a.esp.on.sta
+        if a.esp.on.sta then
+            local stamina = a.esp.readsta()
+            if type(stamina) == "number" then
+                local tenths = math.floor(stamina * 10 + 0.5)
+                if cache.sta ~= tenths then
+                    cache.sta = tenths
+                    if tenths % 10 == 0 then
+                        StaLabel.Text = string.format("体力值: %d", math.floor(tenths / 10))
+                    else
+                        StaLabel.Text = string.format("体力值: %.1f", tenths / 10)
+                    end
+                end
+            else
+                if cache.sta ~= false then
+                    cache.sta = false
+                    StaLabel.Text = "体力值: 无"
+                end
+            end
+        end
+
+        M2Label.Visible = a.esp.on.m2
+        if a.esp.on.m2 then
+            local m2rem = 0
+            if character then
+                local endsat = character:GetAttribute("M2CooldownEndsAt")
+                if typeof(endsat) == "number" then
+                    m2rem = endsat - servertime
+                end
+                local m2flag = character:GetAttribute("M2Cooldown") == true
+                if m2flag and not st.m2flag then
+                    st.m2flag = true
+                    st.m2fb = os.clock() + a.esp.styledur(character, "GetStyleM2Cooldown", 7)
+                elseif not m2flag then
+                    st.m2flag = false
+                end
+                if m2rem <= 0 and m2flag then
+                    m2rem = st.m2fb - os.clock()
+                end
+            end
+            local m2tenth = m2rem > 0 and math.floor(m2rem * 10 + 0.5) or 0
+            if cache.m2 ~= m2tenth then
+                cache.m2 = m2tenth
+                if m2tenth > 0 then
+                    M2Label.Text = string.format("重击 %.1f秒", m2tenth / 10)
+                    M2Label.TextColor3 = UIStyle.Theme.Low
+                else
+                    M2Label.Text = "重击准备"
+                    M2Label.TextColor3 = UIStyle.Theme.Text
+                end
+            end
+        end
+
+        DodgeLabel.Visible = a.esp.on.dodge
+        if a.esp.on.dodge then
+            local dodgekey = 0
+            if character and character:GetAttribute("IFRAMECD") == true then
+                local now = os.clock()
+                if not st.dodging then
+                    st.dodging = true
+                    local duration = character:GetAttribute("EvasiveCooldownRemaining")
+                    if typeof(duration) ~= "number" or duration <= 0 then
+                        duration = a.esp.styledur(character, "GetStyleEvasiveCooldown", 1.5)
+                    end
+                    st.dodgeendsat = now + duration
+                end
+                local remaining = st.dodgeendsat - now
+                dodgekey = remaining > 0.05 and math.floor(remaining * 10 + 0.5) or -1
+            else
+                st.dodging = false
+                st.dodgeendsat = 0
+            end
+            if cache.dodge ~= dodgekey then
+                cache.dodge = dodgekey
+                if dodgekey > 0 then
+                    DodgeLabel.Text = string.format("闪避 %.1f秒", dodgekey / 10)
+                    DodgeLabel.TextColor3 = UIStyle.Theme.Low
+                elseif dodgekey < 0 then
+                    DodgeLabel.Text = "闪避冷却中"
+                    DodgeLabel.TextColor3 = UIStyle.Theme.Low
+                else
+                    DodgeLabel.Text = "闪避准备"
+                    DodgeLabel.TextColor3 = UIStyle.Theme.Text
+                end
+            end
         end
     end
 end
@@ -17281,7 +18012,7 @@ a.esp.refpos = function()
             return part.Position
         end
     end
-    local camera = workspace.CurrentCamera
+    local camera = a.wsp.CurrentCamera
     return camera and camera.CFrame.Position
 end
 
@@ -17297,19 +18028,9 @@ a.esp.tickloc = function()
             a.esp.bind(st, character)
         end
     end
-    if not st.character then
-        return
+    if a.esp.hud then
+        a.esp.hud(st, a.wsp:GetServerTimeNow())
     end
-    local position = a.esp.refpos()
-    if not position then
-        return
-    end
-    local now = os.clock()
-    local verify = now >= st.verifyat
-    if verify then
-        st.verifyat = now + a.esp.vivl
-    end
-    a.esp.refresh(st, position, workspace:GetServerTimeNow(), verify)
 end
 
 a.esp.tickoth = function(dt)
@@ -17322,7 +18043,7 @@ a.esp.tickoth = function(dt)
     if not position then
         return
     end
-    local servertime = workspace:GetServerTimeNow()
+    local servertime = a.wsp:GetServerTimeNow()
     for index = #a.esp.order, 1, -1 do
         local st = a.esp.order[index]
         local player = st.player
@@ -17358,6 +18079,7 @@ a.esp.conns[#a.esp.conns + 1] = a.run.RenderStepped:Connect(a.esp.tickloc)
 a.esp.conns[#a.esp.conns + 1] = a.run.Heartbeat:Connect(a.esp.tickoth)
 
 task.spawn(a.esp.readsta)
+
 
 --无限体力
 a.sta = {
@@ -19718,7 +20440,7 @@ a.tauto:Toggle({
 })
 
 a.tauto:Toggle({
-    Title = "半自动完成任务",
+    Title = "自动完成任务",
     Value = false,
     Callback = function(state)
         a.jb.semi = state
@@ -19784,6 +20506,16 @@ a.tauto:Toggle({
         end
     end,
 })
+
+--透视
+a.tesp:Toggle({
+    Title = "主开关",
+    Value = false,
+    Callback = function(state)
+        a.esp.on.bill = state
+    end,
+})
+
 a.tesp:Toggle({
     Title = "玩家高亮框",
     Value = false,
