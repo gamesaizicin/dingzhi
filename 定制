@@ -16903,6 +16903,7 @@ a.esp = {
     host = nil,
     ccfg = nil,
     hud = nil,
+    onlyself = false,
     on = { bill = false, hl = false, name = false, hp = false, dist = false, sta = false, m2 = false, dodge = false },
 }
 
@@ -17255,7 +17256,7 @@ a.esp.refresh = function(st, refpos, servertime, verify)
     end
 
     local distance = (origin.Position - refpos).Magnitude
-    local show = distance <= a.esp.range and character:IsDescendantOf(a.wsp)
+    local show = not a.esp.onlyself and distance <= a.esp.range and character:IsDescendantOf(a.wsp)
     local want = show and a.esp.on.bill
     if billboard.Enabled ~= want then
         billboard.Enabled = want
@@ -20514,6 +20515,26 @@ a.tauto:Toggle({
 })
 
 --透视
+a.tesp:Toggle({
+    Title = "仅显示自己透视信息",
+    Value = false,
+    Callback = function(state)
+        a.esp.onlyself = state == true
+        local position = a.esp.refpos()
+        local servertime = a.wsp:GetServerTimeNow()
+        for _, st in ipairs(a.esp.order) do
+            if st.character and position then
+                a.esp.refresh(st, position, servertime, false)
+            elseif st.billboard then
+                st.billboard.Enabled = false
+            end
+            if st.highlight and a.esp.onlyself then
+                st.highlight.Enabled = false
+            end
+        end
+    end,
+})
+
 a.tesp:Toggle({
     Title = "主开关",
     Value = false,
