@@ -2823,10 +2823,11 @@ do
 				return nil
 			end
 			if qk_targetMode == "小兵" then
-				return lv:FindFirstChild("HumanoidFighter") or lv:FindFirstChild("EliteHumanoidFighter")
+				return lv:FindFirstChild("HumanoidFighter") or lv:FindFirstChild("EliteHumanoidFighter") or lv:FindFirstChild("ChristmasNutcracker") or lv:FindFirstChild("ChristmasElf")
 			end
 			return lv:FindFirstChild("WeeklyMeguna")
 		end
+
 
 		local function qa(force)
 			local now = os.clock()
